@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth, requireOwner, roleInCenter, vehicleCenter } from '../auth.js';
 import { randomInt } from 'node:crypto';
 import { type Db, type Queryable, tx } from '../db.js';
+import { type Notifier, vehicleLabel } from '../notifier.js';
 import { conflict, notFound, unprocessable } from '../errors.js';
 import { B64URL_KEY, B64URL_NONCE, B64URL_SIG, enrollMessage, pickupMessage, verifyEd25519 } from '../pickup.js';
 import { plateDisplay, plateKey } from '../plates.js';
@@ -71,9 +72,14 @@ async function uniqueCode(db: Queryable, centerId: string): Promise<string> {
 }
 
 export const vehicleRoutes =
-  (db: Db): FastifyPluginAsync =>
+  (db: Db, notifier: Notifier): FastifyPluginAsync =>
   async (app) => {
     app.addHook('preHandler', requireAuth);
+
+    const actorName = async (userId: string) =>
+      (await db.query<{ name: string }>('SELECT name FROM users WHERE id = $1', [userId])).rows[0]?.name ?? 'Un agent';
+    const centerName = async (centerId: string) =>
+      (await db.query<{ name: string }>('SELECT name FROM centers WHERE id = $1', [centerId])).rows[0]?.name ?? 'Centre';
 
     // --- Dépôt -------------------------------------------------------------
     app.post<{ Params: { id: string } }>('/centers/:id/vehicles', async (req, reply) => {
@@ -116,7 +122,17 @@ export const vehicleRoutes =
             [b.id ?? uuid(), req.params.id, code, plateDisplay(b.plate), plateKey(b.plate), b.type,
              b.ownerName, b.ownerPhone, b.note, deposited, due, price, req.user.sub],
           );
-          return reply.status(201).send({ vehicle: vehicleJson(r.rows[0]) });
+          const created = r.rows[0];
+          // Les autres membres du centre sont prévenus ; l'agent qui enregistre a sa confirmation locale.
+          notifier.background(async () => {
+            if (!notifier.enabled) return;
+            notifier.toMembers(req.params.id, req.user.sub, {
+              title: `Nouveau dépôt · ${center.name}`,
+              body: `${vehicleLabel(created)} enregistré par ${await actorName(req.user.sub)} (code ${created.code}).`,
+              data: { type: 'deposit', vehicleId: created.id, centerId: req.params.id },
+            });
+          });
+          return reply.status(201).send({ vehicle: vehicleJson(created) });
         } catch (e) {
           // Course sur le code (deux agents en même temps) → on retire un autre code.
           if ((e as { code?: string; constraint?: string }).code === '23505' &&
@@ -287,14 +303,43 @@ export const vehicleRoutes =
       return { vehicle: vehicleJson(row) };
     });
 
+    // Remplacement de la clé du client (téléphone perdu, changé, ou enrôlement douteux) : réservé au
+    // propriétaire du centre, après contrôle d'identité en personne ; motif obligatoire, tracé.
+    app.post<{ Params: { id: string } }>('/vehicles/:id/owner-key/reset', async (req) => {
+      parse(uid, req.params.id);
+      const centerId = await vehicleCenter(db, req.user.sub, req.params.id);
+      await requireOwner(db, req.user.sub, centerId);
+      const b = parse(z.object({ reason: z.string().trim().min(3, 'Indiquez le motif.').max(200) }), req.body);
+      const v = await tx(db, async (c) => {
+        const cur = (await c.query('SELECT owner_key, collected_at FROM vehicles WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
+        if (cur.collected_at) throw conflict('already_collected', 'Ce véhicule a déjà été remis.');
+        if (!cur.owner_key) throw conflict('no_key', "Ce véhicule n'a pas de clé à réinitialiser.");
+        const r = await c.query('UPDATE vehicles SET owner_key = NULL, updated_at = now() WHERE id = $1 RETURNING *', [req.params.id]);
+        await audit(c, centerId, req.user.sub, 'vehicle.keyreset', req.params.id, { reason: b.reason });
+        return r.rows[0];
+      });
+      // L'ancien téléphone est prévenu puis détaché : il ne reçoit plus rien de ce véhicule.
+      if (notifier.enabled) {
+        notifier.toClient(v.id, {
+          title: 'Clé réinitialisée',
+          body: `Le centre a réinitialisé la clé de votre ${vehicleLabel(v)}. Si ce n'est pas à votre demande, contactez le centre.`,
+          data: { type: 'security', vehicleId: v.id, centerId },
+        });
+        await notifier.flush();
+      }
+      await db.query('DELETE FROM client_devices WHERE vehicle_id = $1', [v.id]);
+      return { vehicle: vehicleJson(v) };
+    });
+
     // Remise du véhicule : une seule fois, avec le résultat de la vérification.
     app.post<{ Params: { id: string } }>('/vehicles/:id/collect', async (req) => {
       parse(uid, req.params.id);
       const centerId = await vehicleCenter(db, req.user.sub, req.params.id);
       const b = parse(collectBody, req.body);
       const at = b.collectedAt ? new Date(b.collectedAt) : new Date();
+      const pre = (await db.query<{ owner_key: string | null }>('SELECT owner_key FROM vehicles WHERE id = $1', [req.params.id])).rows[0];
+      const key = pre?.owner_key ?? null;
       if (b.pickupMethod === 'key') {
-        const key = (await db.query('SELECT owner_key FROM vehicles WHERE id = $1', [req.params.id])).rows[0]?.owner_key;
         if (!key) throw unprocessable('no_key', "Ce véhicule n'a pas de clé client enrôlée.");
         if (!b.proof || !verifyEd25519(key, pickupMessage(req.params.id, b.proof.nonce), b.proof.sig)) {
           throw unprocessable('invalid_proof', 'Preuve de remise invalide : la signature du client ne correspond pas.');
@@ -312,8 +357,33 @@ export const vehicleRoutes =
         pickupCheck: b.pickupCheck,
         ticketVerified: b.ticketVerified,
         pickupMethod: b.pickupMethod,
+        // Véhicule sécurisé remis SANS la clé du client = événement à surveiller (écran d'audit).
+        secured: key !== null,
         unpaid: Math.max(0, v.price - v.paid_amount),
       });
+
+      if (notifier.enabled) {
+        const risky = key !== null && b.pickupMethod === 'manual';
+        notifier.background(async () => {
+          const who = await actorName(req.user.sub);
+          const name = await centerName(centerId);
+          const label = vehicleLabel(v);
+          const data = { type: 'collect', vehicleId: v.id, centerId };
+          notifier.toMembers(centerId, req.user.sub, {
+            title: risky ? `⚠ Remise sans la clé du client · ${name}` : `Véhicule remis · ${name}`,
+            body: risky ? `${label} remis par ${who} sans la clé du client.` : `${label} remis (${who}).`,
+            data,
+          });
+          // Le client est prévenu sur son téléphone : rassurant, ou alerte si ce n'est pas lui.
+          notifier.toClient(v.id, risky
+            ? {
+                title: 'Alerte sécurité',
+                body: `Votre ${label} a été remis SANS votre téléphone. Si ce n'est pas vous, contactez le centre tout de suite.`,
+                data: { ...data, type: 'security' },
+              }
+            : { title: 'Véhicule récupéré', body: `${label} a bien été remis (${name}).`, data });
+        });
+      }
       return { vehicle: vehicleJson(v) };
     });
 

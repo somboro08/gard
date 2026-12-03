@@ -7,6 +7,10 @@ export interface Config {
   refreshTtlDays: number;
   corsOrigin: string | boolean;
   isProd: boolean;
+  /** Compte de service Firebase (JSON ou base64) : sans lui, pas de notifications push. */
+  firebaseServiceAccount: string;
+  /** Fuseau d'affichage des heures dans les notifications. */
+  displayTimeZone: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -27,5 +31,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     // Une app mobile n'a pas besoin de CORS ; on ne l'ouvre que si demandé.
     corsOrigin: env.CORS_ORIGIN ? env.CORS_ORIGIN : false,
     isProd,
+    firebaseServiceAccount: env.FIREBASE_SERVICE_ACCOUNT ?? '',
+    displayTimeZone: env.DISPLAY_TIMEZONE ?? 'Africa/Porto-Novo',
   };
 }

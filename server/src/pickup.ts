@@ -8,7 +8,9 @@ import { createPublicKey, verify } from 'node:crypto';
  * Messages signés (identiques côté Dart, voir lib/security/pickup_crypto.dart) :
  *   enrôlement : "GARDE-ENROLL-1|<vehicleId>|<nonce>"
  *   remise     : "GARDE-PICKUP-1|<vehicleId>|<nonce>"
+ *   abonnement aux notifications du véhicule : "GARDE-PUSH-1|<vehicleId>|<jeton FCM>"
  */
+export const pushMessage = (vehicleId: string, token: string) => `GARDE-PUSH-1|${vehicleId}|${token}`;
 export const B64URL_KEY = /^[A-Za-z0-9_-]{43}$/; // 32 octets
 export const B64URL_SIG = /^[A-Za-z0-9_-]{86}$/; // 64 octets
 export const B64URL_NONCE = /^[A-Za-z0-9_-]{22,64}$/; // 16 à 48 octets

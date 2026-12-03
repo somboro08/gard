@@ -3,24 +3,40 @@ import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createDb, type Db } from '../src/db.js';
 import { migrate } from '../src/migrate.js';
+import type { PushMessage, PushSender } from '../src/push.js';
 
 export const DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgres://postgres@localhost:5433/garde_test';
 
 export interface Ctx {
-  app: FastifyInstance;
+  app: FastifyInstance & { notifier: import('../src/notifier.js').Notifier };
   db: Db;
   close: () => Promise<void>;
 }
 
 /** Base vierge + migrations + application prête à recevoir des requêtes (app.inject). */
-export async function start(opts: { rateLimit?: boolean } = {}): Promise<Ctx> {
+/** Fournisseur de notifications factice : enregistre ce qui serait envoyé. */
+export class FakePush implements PushSender {
+  readonly enabled = true;
+  sent: { tokens: string[]; msg: PushMessage }[] = [];
+  dead = new Set<string>();
+  async send(tokens: string[], msg: PushMessage): Promise<string[]> {
+    this.sent.push({ tokens, msg });
+    return tokens.filter((t) => this.dead.has(t));
+  }
+  /** Titres reçus par un jeton donné. */
+  titlesFor(token: string): string[] {
+    return this.sent.filter((s) => s.tokens.includes(token)).map((s) => s.msg.title);
+  }
+}
+
+export async function start(opts: { rateLimit?: boolean; push?: PushSender } = {}): Promise<Ctx> {
   const config = loadConfig({ DATABASE_URL, JWT_SECRET: 'test-secret-test-secret-test-secret-123' });
   const db = createDb(config.databaseUrl);
   await db.query('DROP SCHEMA public CASCADE');
   await db.query('CREATE SCHEMA public');
   await migrate(db);
-  const app = await buildApp({ config, db, rateLimit: opts.rateLimit ?? false });
+  const app = await buildApp({ config, db, rateLimit: opts.rateLimit ?? false, push: opts.push });
   return { app, db, close: async () => { await app.close(); await db.end(); } };
 }
 

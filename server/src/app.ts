@@ -5,6 +5,11 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 import { ApiError } from './errors.js';
+import { Notifier } from './notifier.js';
+import { noopPush, type PushSender } from './push.js';
+import { auditRoutes } from './routes/audit.js';
+import { deviceRoutes } from './routes/devices.js';
+import { publicRoutes } from './routes/public.js';
 import { authRoutes } from './routes/auth.js';
 import { centerRoutes } from './routes/centers.js';
 import { paymentRoutes } from './routes/payments.js';
@@ -16,9 +21,17 @@ export interface AppOptions {
   /** Désactivable pour les tests. */
   rateLimit?: boolean;
   logger?: boolean;
+  /** Fournisseur de notifications push (par défaut : désactivé). */
+  push?: PushSender;
 }
 
-export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
+declare module 'fastify' {
+  interface FastifyInstance {
+    notifier: Notifier;
+  }
+}
+
+export async function buildApp(opts: AppOptions): Promise<FastifyInstance & { notifier: Notifier }> {
   const { config, db } = opts;
   const app = Fastify({
     logger: opts.logger ?? false,
@@ -58,7 +71,12 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   await app.register(authRoutes(db, config), { prefix: '/auth' });
   await app.register(centerRoutes(db));
-  await app.register(vehicleRoutes(db));
+  const notifier = new Notifier(db, opts.push ?? noopPush, app.log, config.displayTimeZone);
+  app.decorate('notifier', notifier);
+  await app.register(deviceRoutes(db));
+  await app.register(publicRoutes(db, notifier));
+  await app.register(vehicleRoutes(db, notifier));
   await app.register(paymentRoutes(db));
-  return app;
+  await app.register(auditRoutes(db));
+  return app as FastifyInstance & { notifier: Notifier };
 }

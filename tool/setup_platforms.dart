@@ -171,11 +171,36 @@ void _patchAndroidGradle() {
       );
     }
 
+    // Version publiée : pas de réduction de code (R8). Elle casse la lecture de texte (ML Kit) faute de
+    // règles pour ses variantes de langues, et le gain de taille ne vaut pas ce risque.
+    if (!out.contains('isMinifyEnabled') && !out.contains('minifyEnabled')) {
+      out = out.replaceFirst(
+        RegExp(r'release\s*\{'),
+        kts
+            ? 'release {\n            isMinifyEnabled = false\n            isShrinkResources = false'
+            : 'release {\n            minifyEnabled false\n            shrinkResources false',
+      );
+    }
+
     if (out != s) {
       _write(path, out);
     } else {
       stdout.writeln('• déjà configuré (ou format inconnu) : $path');
     }
+  }
+
+  // L'analyse « lint » du plugin caméra plante (bug de l'outil, sans rapport avec Garde) et
+  // fait échouer toute la compilation de la version publiée : on la désactive pour les plugins.
+  for (final path in const ['android/build.gradle.kts', 'android/build.gradle']) {
+    final s = _read(path);
+    if (s == null || s.contains('lintVital')) continue;
+    _write(
+      path,
+      s +
+          (path.endsWith('.kts')
+              ? '\nsubprojects {\n    tasks.configureEach {\n        if (name.startsWith("lintVital")) enabled = false\n    }\n}\n'
+              : "\nsubprojects {\n    tasks.configureEach { t -> if (t.name.startsWith('lintVital')) t.enabled = false }\n}\n"),
+    );
   }
 }
 

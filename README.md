@@ -82,7 +82,7 @@ test/widget_test.dart       tests de logique pure
 ## Hors-ligne, compte et synchronisation
 
 - **SQLite reste la source de vérité de l'écran** : tout fonctionne sans réseau.
-- Compte **facultatif** (Réglages › Compte et synchronisation). Une fois connecté, chaque
+- Compte **facultatif** (Réglages › Mon compte). Une fois connecté, chaque
   écriture locale est aussi placée dans une file d'envoi (`outbox`) dans la même transaction,
   puis rejouée dans l'ordre vers l'API ; les changements des autres appareils sont récupérés via
   `/centers/:id/changes`.
@@ -94,7 +94,8 @@ test/widget_test.dart       tests de logique pure
   délai croissant ; refus définitif : l'opération est marquée « échouée » et l'état local corrigé ;
   session expirée : synchro en pause, données conservées.
 - Se déconnecter efface les données locales (téléphone partagé).
-- Adresse du serveur : `--dart-define=API_URL=https://…` au build, ou Compte › Serveur dans l'app.
+- Adresse du serveur : variable `API_URL` fixée **au build** (`--dart-define=API_URL=https://…`, `--dart-define-from-file=env.json`, ou variable GitHub `API_URL` pour le CI). Changer d'hébergeur = changer la variable et reconstruire, sans toucher au code.
+- Notifications : rappels locaux (hors-ligne) + notifications à distance via Firebase (variables `FIREBASE_*`) ; voir docs/DEPLOY.md.
 
 ### Remise sécurisée (clé du téléphone du client)
 

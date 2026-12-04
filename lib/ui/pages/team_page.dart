@@ -53,7 +53,7 @@ class _TeamPageState extends State<TeamPage> {
     if (team == null) {
       setState(() {
         _loading = false;
-        _error = 'La synchronisation n\'est pas disponible sur cet appareil.';
+        _error = 'Cette fonction nécessite un compte connecté.';
       });
       return;
     }
@@ -171,7 +171,7 @@ class _TeamPageState extends State<TeamPage> {
                       Text('Ajouter un agent', style: context.tt.titleMedium),
                       const SizedBox(height: 4),
                       Text(
-                        'L\'agent doit d\'abord créer son compte dans l\'app (Compte et synchronisation), '
+                        'L\'agent doit d\'abord créer son compte dans l\'app (Réglages › Mon compte), '
                         'puis vous saisissez son numéro.',
                         style: context.tt.bodySmall,
                       ),

@@ -37,6 +37,15 @@ dependencies:
   # Remise sécurisée : signatures Ed25519 (Dart pur, fonctionne hors-ligne)
   cryptography: ^2.7.0
 
+  # Empreinte / verrouillage d'écran du téléphone du client
+  local_auth: ^3.0.0
+
+  # Notifications : locales (rappels, fonctionnent hors-ligne) et à distance (Firebase)
+  flutter_local_notifications: ^20.0.0
+  timezone: ^0.10.0
+  firebase_core: ^4.0.0
+  firebase_messaging: ^16.0.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

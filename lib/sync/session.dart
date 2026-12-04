@@ -31,6 +31,9 @@ class SessionController extends ChangeNotifier {
   /// Appelé quand les données locales ont été effacées (déconnexion, autre compte).
   final Future<void> Function() onLocalDataReset;
 
+  /// Appelé juste avant la déconnexion (encore authentifié) : retirer ce téléphone des notifications.
+  Future<void> Function()? onBeforeLogout;
+
   /// Branché après construction (SyncService dépend aussi de l'API).
   late SyncService sync;
 
@@ -76,14 +79,14 @@ class SessionController extends ChangeNotifier {
   /// Lève [ApiException] (message déjà lisible) en cas d'échec.
   Future<void> _authenticate(String path, Map<String, Object?> body) async {
     if (!_api.isConfigured) {
-      throw const ApiException(ApiErrorKind.offline, "L'adresse du serveur n'est pas configurée.");
+      throw const ApiException(ApiErrorKind.offline, "La connexion à un compte n'est pas disponible pour le moment.");
     }
     final j = asMap(await _api.post(path, body: body, auth: false));
     final user = AuthUser.fromJson(j['user']);
     final access = j['accessToken'];
     final refresh = j['refreshToken'];
     if (user == null || access is! String || refresh is! String) {
-      throw const ApiException(ApiErrorKind.unknown, 'Réponse inattendue du serveur.');
+      throw const ApiException(ApiErrorKind.unknown, 'Réponse inattendue. Réessayez.');
     }
     await _tokens.write(Tokens(accessToken: access, refreshToken: refresh));
 
@@ -108,6 +111,9 @@ class SessionController extends ChangeNotifier {
 
   /// Déconnexion : efface les données de l'appareil (elles restent sur le serveur).
   Future<void> logout() async {
+    try {
+      await onBeforeLogout?.call();
+    } catch (_) {}
     try {
       final t = await _tokens.read();
       if (t != null) {

@@ -23,6 +23,16 @@ void main() {
       expect(await PickupCrypto.sign(k.seed, PickupCrypto.pickupMessage(_vid, _nonce)), _pickup);
     });
 
+    test('abonnement aux notifications : même signature que Node', () async {
+      const token = 'fcm-token-example-0123456789';
+      const sig = 'C1m0FVmvSLq4bzxzmWwF3xdsiORdSkW_roWsU7ISUKXj47SQ7IAz1IukWCUrE0_akoONZrJnTawBTnr2ZIa_DA';
+      final k = await PickupCrypto.keyFromSeed(_seed());
+      expect(PickupCrypto.pushMessage(_vid, token), 'GARDE-PUSH-1|$_vid|$token');
+      expect(await PickupCrypto.sign(k.seed, PickupCrypto.pushMessage(_vid, token)), sig);
+      // Une signature d'abonnement ne peut pas servir de preuve de remise.
+      expect(await PickupCrypto.verify(_pub, PickupCrypto.pickupMessage(_vid, _nonce), sig), isFalse);
+    });
+
     test('vérifie les signatures de Node et refuse les messages modifiés', () async {
       expect(await PickupCrypto.verify(_pub, PickupCrypto.pickupMessage(_vid, _nonce), _pickup), isTrue);
       // Une preuve d'enrôlement ne vaut pas preuve de remise.

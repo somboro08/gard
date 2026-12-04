@@ -57,6 +57,7 @@ abstract final class AppIcons {
   static const IconData eye = Icons.visibility_outlined;
   static const IconData eyeOff = Icons.visibility_off_outlined;
   static const IconData account = Icons.account_circle_outlined;
+  static const IconData bell = Icons.notifications_outlined;
 
   // Lampe / thème
   static const IconData flashOn = Iconsax.flash_1;

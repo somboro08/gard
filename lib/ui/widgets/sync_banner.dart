@@ -130,7 +130,7 @@ class _SyncBannerState extends State<SyncBanner> {
             foreground: p.warn,
             onTap: open,
             leading: const Icon(AppIcons.warning, size: 22),
-            text: '${plural(st.failed, 'modification refusée', 'modifications refusées')} par le serveur',
+            text: plural(st.failed, 'modification non enregistrée', 'modifications non enregistrées'),
             action: 'Voir',
             onAction: open,
           );

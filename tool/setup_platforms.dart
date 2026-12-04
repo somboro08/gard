@@ -1,5 +1,6 @@
 // Configure les dossiers android/ et ios/ générés par `flutter create`
-// (permission caméra, liens WhatsApp/appel, versions minimales).
+// (permissions caméra / notifications / empreinte, liens WhatsApp/appel, versions minimales,
+// récepteurs de rappels, activité compatible empreinte, signature de la version publiée).
 //
 // Usage, depuis la racine du projet :
 //   flutter create --platforms=android,ios --project-name garde --org bj.mrl .
@@ -11,6 +12,7 @@ import 'dart:io';
 void main() {
   _patchAndroidManifest();
   _patchAndroidGradle();
+  _patchMainActivity();
   _installAndroidResources();
   _patchIosPlist();
   _patchIosPodfile();
@@ -91,6 +93,31 @@ void _patchAndroidManifest() {
     }
   }
 
+  // Notifications (rappels programmés), empreinte du client.
+  if (!s.contains('POST_NOTIFICATIONS')) {
+    const perms = '''    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+''';
+    s = s.replaceFirst(RegExp(r'[ \t]*<application'), '$perms    <application');
+  }
+  if (!s.contains('ScheduledNotificationReceiver')) {
+    const receivers = '''        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"/>
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_garde"/>
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="garde_events"/>
+''';
+    s = s.replaceFirst('</application>', '$receivers    </application>');
+  }
+
   s = s.replaceAll('android:label="garde"', 'android:label="Garde"');
 
   if (s != before) {
@@ -104,14 +131,66 @@ void _patchAndroidGradle() {
   for (final path in const ['android/app/build.gradle.kts', 'android/app/build.gradle']) {
     final s = _read(path);
     if (s == null) continue;
-    final out = s
+    final kts = path.endsWith('.kts');
+    var out = s
         .replaceAll('minSdk = flutter.minSdkVersion', 'minSdk = 24')
         .replaceAll('minSdkVersion flutter.minSdkVersion', 'minSdkVersion 24');
+
+    // Les notifications locales utilisent des API Java récentes : désucrage requis.
+    if (!out.contains('coreLibraryDesugaring')) {
+      out = out.replaceFirst(
+        RegExp(r'compileOptions\s*\{'),
+        kts
+            ? 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true'
+            : 'compileOptions {\n        coreLibraryDesugaringEnabled true',
+      );
+      out += kts
+          ? '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")\n}\n'
+          : "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'\n}\n";
+    }
+
+    // Signature de la version publiée : clé fournie par l'environnement (secrets du CI),
+    // sinon clé de débogage (APK installable pour tester, mais non publiable sur un store).
+    if (kts && !out.contains('ANDROID_KEYSTORE_PATH') && out.contains('buildTypes')) {
+      const signing = '''signingConfigs {
+        create("release") {
+            val ks = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (ks != null) {
+                storeFile = file(ks)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes''';
+      out = out.replaceFirst(RegExp(r'buildTypes'), signing);
+      out = out.replaceAll(
+        'signingConfig = signingConfigs.getByName("debug")',
+        'signingConfig = if (System.getenv("ANDROID_KEYSTORE_PATH") != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")',
+      );
+    }
+
     if (out != s) {
       _write(path, out);
     } else {
-      stdout.writeln('• minSdk déjà configuré (ou format inconnu) : $path');
+      stdout.writeln('• déjà configuré (ou format inconnu) : $path');
     }
+  }
+}
+
+/// L'empreinte (local_auth) exige une activité de type FragmentActivity.
+void _patchMainActivity() {
+  final root = Directory('android/app/src/main');
+  if (!root.existsSync()) return;
+  for (final f in root.listSync(recursive: true)) {
+    if (f is! File || !RegExp(r'MainActivity\.(kt|java)$').hasMatch(f.path)) continue;
+    final s = f.readAsStringSync();
+    if (s.contains('FlutterFragmentActivity')) {
+      stdout.writeln('• déjà configuré : ${f.path}');
+      continue;
+    }
+    _write(f.path, s.replaceAll('FlutterActivity', 'FlutterFragmentActivity'));
   }
 }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,9 +9,11 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../security/pickup_crypto.dart';
 import '../../state/app_controller.dart';
+import '../../sync/client_service.dart';
 import '../widgets/bars.dart';
 import '../widgets/buttons.dart';
 import '../widgets/feedback.dart';
+import '../widgets/presence_gate.dart';
 import 'exchange_page.dart' show showResponseSheet;
 
 /// Espace client : ce téléphone devient la « clé » du véhicule déposé.
@@ -24,6 +28,7 @@ class ClientPage extends StatefulWidget {
 
 class _ClientPageState extends State<ClientPage> {
   List<ClientTicket> _tickets = const [];
+  Map<String, KeyStatus> _status = const {};
   bool _busy = false;
 
   @override
@@ -36,6 +41,22 @@ class _ClientPageState extends State<ClientPage> {
     final v = AppScope.read(context).vault;
     final list = v == null ? const <ClientTicket>[] : await v.tickets();
     if (mounted) setState(() => _tickets = list);
+    unawaited(_check(list));
+  }
+
+  /// Compare, pour chaque véhicule, la clé enregistrée par le centre avec celle de ce téléphone.
+  Future<void> _check(List<ClientTicket> list) async {
+    final c = AppScope.read(context);
+    final vault = c.vault;
+    final svc = c.client;
+    if (vault == null || svc == null) return;
+    final result = <String, KeyStatus>{};
+    for (final t in list) {
+      final pub = await vault.publicKey(t.vehicleId);
+      if (pub == null) continue;
+      result[t.vehicleId] = await svc.keyStatus(t.vehicleId, pub);
+    }
+    if (mounted) setState(() => _status = result);
   }
 
   Future<void> _scan() async {
@@ -65,6 +86,15 @@ class _ClientPageState extends State<ClientPage> {
     );
     if (!ok || !mounted) return;
 
+    // Empreinte / verrouillage / code : seul le propriétaire du téléphone peut continuer.
+    final present = await requirePresence(
+      context,
+      reason: req.isEnroll
+          ? 'Confirmez que vous voulez sécuriser ce véhicule avec ce téléphone'
+          : 'Confirmez que vous êtes le propriétaire de ce véhicule',
+    );
+    if (!present || !mounted) return;
+
     setState(() => _busy = true);
     try {
       final qr = req.isEnroll ? await vault.enroll(req) : await vault.respond(req);
@@ -74,6 +104,8 @@ class _ClientPageState extends State<ClientPage> {
         return;
       }
       await _load();
+      // Les alertes de ce véhicule (remise, retard, changement de clé) arriveront sur ce téléphone.
+      if (req.isEnroll) unawaited(AppScope.read(context).push?.subscribeTickets());
       if (!mounted) return;
       await showResponseSheet(
         context,
@@ -98,6 +130,8 @@ class _ClientPageState extends State<ClientPage> {
       danger: true,
     );
     if (!ok || !mounted) return;
+    final present = await requirePresence(context, reason: 'Confirmez que vous voulez oublier ce véhicule');
+    if (!present || !mounted) return;
     await AppScope.read(context).vault?.forget(t.vehicleId);
     await _load();
   }
@@ -153,11 +187,14 @@ class _ClientPageState extends State<ClientPage> {
               child: Text('Aucun véhicule sécurisé sur ce téléphone.', style: context.tt.bodySmall),
             )
           else
-            for (final t in _tickets) _TicketTile(ticket: t, onForget: () => _forget(t)),
+            for (final t in _tickets)
+              _TicketTile(ticket: t, status: _status[t.vehicleId], onForget: () => _forget(t)),
           const SizedBox(height: 18),
           Text(
             'Gardez ce téléphone avec vous : sa clé n\'existe nulle part ailleurs. '
-            'Sans lui, l\'agent peut encore vérifier à la main (ticket, plaque, pièce d\'identité).',
+            'Chaque action demande votre empreinte, votre verrouillage d\'écran ou votre code. '
+            'Sans le téléphone, l\'agent peut encore vérifier à la main (ticket, plaque, pièce d\'identité), '
+            'et le propriétaire du centre en est informé.',
             style: context.tt.bodySmall?.copyWith(height: 1.4),
           ),
         ],
@@ -167,14 +204,32 @@ class _ClientPageState extends State<ClientPage> {
 }
 
 class _TicketTile extends StatelessWidget {
-  const _TicketTile({required this.ticket, required this.onForget});
+  const _TicketTile({required this.ticket, required this.status, required this.onForget});
 
   final ClientTicket ticket;
+  final KeyStatus? status;
   final VoidCallback onForget;
+
+  (String, Color)? _statusLine(AppPalette p) => switch (status) {
+        null => null,
+        KeyStatus.match => ('Vérifié auprès du centre', p.success),
+        KeyStatus.mismatch => (
+            'Attention : le centre a enregistré une autre clé que celle de ce téléphone. '
+                'Prévenez le propriétaire du centre.',
+            p.danger,
+          ),
+        KeyStatus.notSecured => (
+            'Le centre a réinitialisé la clé de ce véhicule. Demandez à l\'agent de le sécuriser à nouveau.',
+            p.warn,
+          ),
+        KeyStatus.collected => ('Véhicule remis. Vous pouvez l\'oublier.', p.textSoft),
+        KeyStatus.unknown => ('Non vérifié (pas de connexion)', p.textSoft),
+      };
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
+    final line = _statusLine(p);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
       child: Row(
@@ -201,6 +256,10 @@ class _TicketTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: context.tt.bodySmall,
                 ),
+                if (line != null) ...[
+                  const SizedBox(height: 2),
+                  Text(line.$1, style: context.tt.bodySmall?.copyWith(color: line.$2, height: 1.3)),
+                ],
               ],
             ),
           ),

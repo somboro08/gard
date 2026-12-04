@@ -1,12 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../core/error_reporter.dart';
 import '../core/format.dart';
 import '../core/plates.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/sync_store.dart';
 import '../net/api_config.dart';
+import '../notifications/notification_service.dart';
+import '../notifications/push_service.dart';
+import '../notifications/reminders.dart';
 import '../security/pickup_crypto.dart';
+import '../security/pin_store.dart';
+import '../sync/audit_service.dart';
+import '../sync/client_service.dart';
 import '../sync/session.dart';
 import '../sync/sync_service.dart';
 import '../sync/team_service.dart';
@@ -32,6 +41,19 @@ class AppController extends ChangeNotifier {
   ClientVault? vault;
   ApiConfig? apiConfig;
 
+  /// Vérification de présence du propriétaire du téléphone (empreinte, verrouillage ou code).
+  UserPresence? presence;
+
+  /// Opérations du téléphone d'un client (contrôle de la clé, abonnement aux alertes).
+  ClientService? client;
+
+  /// Journal d'activité et contrôle des clés (propriétaire).
+  AuditService? audit;
+
+  /// Notifications : locales (confirmations, rappels) et à distance (autres téléphones).
+  NotificationService? notifications;
+  PushService? push;
+
   /// Rôle de l'utilisateur dans chaque centre synchronisé (« owner » / « agent »).
   Map<String, String> _roles = const {};
 
@@ -39,6 +61,16 @@ class AppController extends ChangeNotifier {
   String? _currentId;
   ThemeMode _themeMode = ThemeMode.system;
   int _revision = 0;
+  bool _notify = true;
+  bool _devMode = false;
+  bool _remindersBusy = false;
+  bool _remindersDirty = false;
+
+  /// Notifications de cet appareil (confirmations et rappels) activées ?
+  bool get notificationsEnabled => _notify;
+
+  /// Réglages avancés (adresse du serveur, journal technique), masqués par défaut.
+  bool get devMode => _devMode;
 
   List<ParkingCenter> get centers => _centers;
   ThemeMode get themeMode => _themeMode;
@@ -93,6 +125,62 @@ class AppController extends ChangeNotifier {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
+    _notify = (await _repo.getSetting('notifications')) != '0';
+    _devMode = (await _repo.getSetting('dev_mode')) == '1';
+  }
+
+  Future<void> setNotificationsEnabled(bool on) async {
+    _notify = on;
+    await _repo.setSetting('notifications', on ? '1' : '0');
+    if (on) await notifications?.requestPermission();
+    unawaited(refreshReminders());
+    notifyListeners();
+  }
+
+  Future<void> setDevMode(bool on) async {
+    _devMode = on;
+    await _repo.setSetting('dev_mode', on ? '1' : '0');
+    notifyListeners();
+  }
+
+  /// Programme (ou retire) les rappels « fin de garde proche » / « délai dépassé » de tous
+  /// les véhicules en garde. Appelé après chaque changement ; les appels rapprochés sont regroupés.
+  Future<void> refreshReminders() async {
+    final n = notifications;
+    if (n == null) return;
+    if (_remindersBusy) {
+      _remindersDirty = true;
+      return;
+    }
+    _remindersBusy = true;
+    try {
+      do {
+        _remindersDirty = false;
+        if (!_notify) {
+          await n.reconcile(const []);
+          continue;
+        }
+        final all = <Vehicle>[];
+        for (final c in _centers) {
+          all.addAll(await _repo.activeVehicles(c.id));
+        }
+        await n.reconcile(planReminders(
+          all,
+          DateTime.now(),
+          centerNames: {for (final c in _centers) c.id: c.name},
+        ));
+      } while (_remindersDirty);
+    } catch (e, st) {
+      ErrorReporter.report(e, st, where: 'rappels');
+    } finally {
+      _remindersBusy = false;
+    }
+  }
+
+  /// Confirmation affichée sur ce téléphone (les autres membres sont prévenus par le serveur).
+  void _announce(String title, String body, {String? vehicleId}) {
+    if (!_notify) return;
+    unawaited(notifications?.show(title: title, body: body, vehicleId: vehicleId) ?? Future<void>.value());
   }
 
   /// Après l'initialisation de la synchro : rôles par centre.
@@ -109,6 +197,7 @@ class AppController extends ChangeNotifier {
     };
     cache.invalidate(tags);
     sync?.requestSync();
+    unawaited(refreshReminders());
   }
 
   /// La synchro a modifié la base locale : on recharge les centres et on invalide ce qui a changé.
@@ -129,6 +218,7 @@ class AppController extends ChangeNotifier {
     };
     cache.invalidate(tags);
     _bump();
+    unawaited(refreshReminders());
   }
 
   /// Données locales effacées (déconnexion, changement de compte) : on repart de zéro.
@@ -138,6 +228,7 @@ class AppController extends ChangeNotifier {
     _currentId = null;
     _roles = const {};
     _bump();
+    unawaited(refreshReminders());
   }
 
   void _bump() {
@@ -224,6 +315,11 @@ class AppController extends ChangeNotifier {
     );
     _touch(center.id, vehicleIds: [v.id]);
     _bump();
+    _announce(
+      'Véhicule enregistré',
+      '${vehicleLabel(v)} · ${center.name}. Délai de garde : ${Fmt.dateTime(v.dueAt)}.',
+      vehicleId: v.id,
+    );
     return v;
   }
 
@@ -283,6 +379,25 @@ class AppController extends ChangeNotifier {
       proof: proof,
     );
     _touch(v.centerId, vehicleIds: [v.id]);
+    _bump();
+    final risky = v.isSecured && method == PickupMethod.manual;
+    _announce(
+      risky ? 'Remise sans la clé du client' : 'Véhicule remis',
+      risky
+          ? '${vehicleLabel(v)} a été remis sans la clé du téléphone du client. Le propriétaire du centre en est informé.'
+          : '${vehicleLabel(v)} a été remis à son propriétaire.',
+      vehicleId: v.id,
+    );
+  }
+
+  /// Réinitialise la clé du téléphone d'un client (propriétaire du centre, avec Internet).
+  /// Lève [ApiException] avec un message lisible en cas d'échec.
+  Future<void> resetOwnerKey(Vehicle v, {required String reason}) async {
+    final a = audit;
+    if (a == null) throw StateError('Indisponible sur cet appareil.');
+    await a.resetKey(v.id, reason: reason);
+    await sync?.syncNow();
+    cache.invalidate({Tags.vehicle(v.id), Tags.vehicles(v.centerId)});
     _bump();
   }
 

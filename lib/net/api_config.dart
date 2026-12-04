@@ -1,9 +1,11 @@
-/// Adresse de l'API. Modifiable dans Compte › Serveur (enregistrée sur l'appareil).
-/// Valeur par défaut à la compilation :  flutter build apk --dart-define=API_URL=https://api.exemple.com
-class ApiConfig {
-  ApiConfig([String? url]) : url = (url == null || url.isEmpty) ? defaultUrl : url;
+import '../core/app_env.dart';
 
-  static const String defaultUrl = String.fromEnvironment('API_URL');
+/// Adresse du serveur. Fixée à la compilation par la variable d'environnement API_URL
+/// (voir [AppEnv]) ; le « mode technique » de l'appli peut la remplacer sur un appareil (tests).
+class ApiConfig {
+  ApiConfig([String? override]) : url = (override == null || override.isEmpty) ? defaultUrl : override;
+
+  static final String defaultUrl = normalize(AppEnv.apiUrl);
 
   String url;
 

@@ -46,7 +46,7 @@ class TeamService {
   Future<Member> add(String centerId, {required String phone, String role = 'agent'}) async {
     final j = asMap(await _api.post('/centers/$centerId/members', body: {'phone': phone, 'role': role}));
     final m = Member.fromJson(j['member']);
-    if (m == null) throw StateError('Réponse inattendue du serveur.');
+    if (m == null) throw StateError('Réponse inattendue. Réessayez.');
     return m;
   }
 

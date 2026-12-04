@@ -4,8 +4,10 @@ export type Db = pg.Pool;
 export type Queryable = Pick<pg.Pool, 'query'>;
 
 // Les colonnes BIGINT/NUMERIC ne sont pas utilisées : tout est INTEGER (FCFA) ou TIMESTAMPTZ.
-export function createDb(databaseUrl: string): Db {
-  return new pg.Pool({ connectionString: databaseUrl, max: 10 });
+// DATABASE_SSL=true : connexion chiffrée vers une base hébergée (ex. URL « externe » de Render).
+// L'URL « interne » d'un hébergeur, sur son réseau privé, n'en a pas besoin.
+export function createDb(databaseUrl: string, ssl = process.env.DATABASE_SSL === 'true'): Db {
+  return new pg.Pool({ connectionString: databaseUrl, max: 10, ssl: ssl ? { rejectUnauthorized: false } : undefined });
 }
 
 /** Exécute [fn] dans une transaction (COMMIT si OK, ROLLBACK si exception). */

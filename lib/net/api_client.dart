@@ -30,8 +30,8 @@ class ApiClient {
 
   bool get isConfigured => baseUrl().trim().isNotEmpty;
 
-  Future<Object?> get(String path, {Map<String, String>? query}) =>
-      send('GET', path, query: query);
+  Future<Object?> get(String path, {Map<String, String>? query, bool auth = true}) =>
+      send('GET', path, query: query, auth: auth);
 
   Future<Object?> post(String path, {Object? body, bool auth = true}) =>
       send('POST', path, body: body ?? const {}, auth: auth);
@@ -77,13 +77,13 @@ class ApiClient {
   }) async {
     final base = baseUrl().trim().replaceAll(RegExp(r'/+$'), '');
     if (base.isEmpty) {
-      throw const ApiException(ApiErrorKind.offline, "Serveur non configuré.");
+      throw const ApiException(ApiErrorKind.offline, "La connexion à un compte n'est pas disponible pour le moment.");
     }
     final Uri uri;
     try {
       uri = Uri.parse('$base$path').replace(queryParameters: query);
     } catch (_) {
-      throw const ApiException(ApiErrorKind.offline, "Adresse du serveur invalide.");
+      throw const ApiException(ApiErrorKind.offline, "La connexion à un compte n'est pas disponible pour le moment.");
     }
 
     final headers = <String, String>{'accept': 'application/json'};
@@ -100,13 +100,13 @@ class ApiClient {
       if (body != null) req.body = jsonEncode(body);
       res = await http.Response.fromStream(await _http.send(req).timeout(timeout)).timeout(timeout);
     } on TimeoutException {
-      throw const ApiException(ApiErrorKind.timeout, 'Le serveur met trop de temps à répondre.');
+      throw const ApiException(ApiErrorKind.timeout, 'La connexion est trop lente. Réessayez.');
     } on SocketException {
-      throw const ApiException(ApiErrorKind.offline, 'Pas de connexion au serveur.');
+      throw const ApiException(ApiErrorKind.offline, 'Pas de connexion Internet.');
     } on HandshakeException {
       throw const ApiException(ApiErrorKind.offline, 'Connexion sécurisée impossible.');
     } on http.ClientException {
-      throw const ApiException(ApiErrorKind.offline, 'Pas de connexion au serveur.');
+      throw const ApiException(ApiErrorKind.offline, 'Pas de connexion Internet.');
     }
 
     return _decode(res);
@@ -150,8 +150,8 @@ class ApiClient {
         ApiErrorKind.forbidden => 'Action non autorisée.',
         ApiErrorKind.notFound => 'Élément introuvable.',
         ApiErrorKind.rateLimited => 'Trop de tentatives. Réessayez dans un instant.',
-        ApiErrorKind.server => 'Le serveur rencontre un problème. Réessayez plus tard.',
-        _ => 'Requête refusée.',
+        ApiErrorKind.server => 'Le service rencontre un problème. Réessayez plus tard.',
+        _ => 'Action refusée.',
       };
 
   /// Renouvelle les jetons. Une seule requête à la fois ; les autres attendent son résultat.

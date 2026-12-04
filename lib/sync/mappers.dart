@@ -4,13 +4,13 @@ import '../data/models.dart';
 
 Map<String, dynamic> asMap(Object? o) {
   if (o is Map) return o.cast<String, dynamic>();
-  throw const FormatException('Réponse inattendue du serveur.');
+  throw const FormatException('Réponse inattendue. Réessayez.');
 }
 
 List<Map<String, dynamic>> asMapList(Object? o) {
   if (o == null) return const [];
   if (o is List) return [for (final e in o) asMap(e)];
-  throw const FormatException('Réponse inattendue du serveur.');
+  throw const FormatException('Réponse inattendue. Réessayez.');
 }
 
 DateTime _dt(Object? v) => DateTime.parse(v as String).toLocal();

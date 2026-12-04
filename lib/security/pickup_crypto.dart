@@ -18,6 +18,9 @@ abstract final class PickupCrypto {
   static String enrollMessage(String vehicleId, String nonce) => 'GARDE-ENROLL-1|$vehicleId|$nonce';
   static String pickupMessage(String vehicleId, String nonce) => 'GARDE-PICKUP-1|$vehicleId|$nonce';
 
+  /// Abonnement du téléphone du client aux notifications de son véhicule (identique côté serveur).
+  static String pushMessage(String vehicleId, String token) => 'GARDE-PUSH-1|$vehicleId|$token';
+
   /// Octets aléatoires (cryptographiquement sûrs).
   static Uint8List randomBytes(int n) => Uint8List.fromList(List<int>.generate(n, (_) => _rng.nextInt(256)));
 
@@ -358,6 +361,20 @@ class ClientVault {
   }
 
   Future<bool> has(String vehicleId) async => (await _store.read(_seedKey(vehicleId))) != null;
+
+  /// Clé publique de ce téléphone pour ce véhicule (null si ce téléphone n'en a pas).
+  Future<String?> publicKey(String vehicleId) async {
+    final seed = await _store.read(_seedKey(vehicleId));
+    final bytes = seed == null ? null : PickupCrypto.unb64(seed);
+    return bytes == null ? null : (await PickupCrypto.keyFromSeed(bytes)).publicKey;
+  }
+
+  /// Signature qui autorise l'envoi des notifications du véhicule vers l'appareil [pushToken].
+  Future<String?> signPush(String vehicleId, String pushToken) async {
+    final seed = await _store.read(_seedKey(vehicleId));
+    if (seed == null) return null;
+    return PickupCrypto.sign(seed, PickupCrypto.pushMessage(vehicleId, pushToken));
+  }
 
   /// Oublie un véhicule (après la remise, ou pour nettoyer).
   Future<void> forget(String vehicleId) async {

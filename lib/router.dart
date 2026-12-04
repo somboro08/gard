@@ -6,6 +6,7 @@ import 'data/models.dart';
 import 'state/app_controller.dart';
 import 'security/pickup_crypto.dart';
 import 'ui/pages/account_page.dart';
+import 'ui/pages/audit_page.dart';
 import 'ui/pages/client_page.dart';
 import 'ui/pages/exchange_page.dart';
 import 'ui/pages/team_page.dart';
@@ -29,6 +30,7 @@ final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(deb
 ///  /find   | /register    les 2 onglets du bas
 ///  /revenue               revenus par jour / semaine
 ///  /account               compte et synchronisation
+///  /center/:id/audit      journal d'activité (propriétaire)
 ///  /center/new            nouveau centre            (glisse depuis la droite)
 ///  /center/:id/edit       modifier un centre
 ///  /vehicle/:id           fiche + vérification     (?t=1 : ticket déjà validé)
@@ -101,6 +103,12 @@ GoRouter buildRouter(AppController controller) {
         parentNavigatorKey: rootNavigatorKey,
         pageBuilder: (context, state) =>
             slidePage(state, TeamPage(centerId: state.pathParameters['id']!)),
+      ),
+      GoRoute(
+        path: '/center/:id/audit',
+        parentNavigatorKey: rootNavigatorKey,
+        pageBuilder: (context, state) =>
+            slidePage(state, AuditPage(centerId: state.pathParameters['id']!)),
       ),
       GoRoute(
         path: '/revenue',

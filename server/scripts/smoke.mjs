@@ -166,6 +166,65 @@ ok('remise enregistrée ; une seconde remise est refusée');
   ok('remise avec la bonne preuve : acceptée, méthode « key » tracée');
 }
 
+// --- Alertes, journal d'activité, réinitialisation de clé ---------------------
+{
+  const mk = () => {
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    return {
+      pub: publicKey.export({ format: 'der', type: 'spki' }).subarray(12).toString('base64url'),
+      sig: (m) => sign(null, Buffer.from(m), privateKey).toString('base64url'),
+    };
+  };
+  const nonce = () => randomBytes(16).toString('base64url');
+  const k = mk();
+  const sv = await call('POST', `/centers/${centerId}/vehicles`, { token: A.accessToken, body: { type: 'moto', plate: 'CD 5678 RB', ownerName: 'Client alertes' } });
+  assert.equal(sv.status, 201);
+  const id = sv.body.vehicle.id;
+  const n = nonce();
+  const enr = await call('POST', `/vehicles/${id}/owner-key`, { token: A.accessToken, body: { ownerKey: k.pub, nonce: n, sig: k.sig(`GARDE-ENROLL-1|${id}|${n}`) } });
+  assert.equal(enr.status, 200, JSON.stringify(enr.body));
+
+  const pk = await call('GET', `/public/vehicles/${id}/key`);
+  assert.equal(pk.status, 200);
+  assert.equal(pk.body.ownerKey, k.pub);
+  assert.equal(pk.body.collected, false);
+  ok('le téléphone du client peut contrôler la clé enregistrée par le centre (sans compte)');
+
+  const device = `smoke-device-${randomUUID()}`;
+  const reg = await call('POST', '/devices', { token: A.accessToken, body: { token: device, platform: 'android' } });
+  assert.equal(reg.status, 204, JSON.stringify(reg.body));
+  const clientToken = `smoke-client-${randomUUID()}`;
+  const badSub = await call('POST', `/public/vehicles/${id}/push`, { body: { token: clientToken, sig: mk().sig(`GARDE-PUSH-1|${id}|${clientToken}`) } });
+  assert.equal(badSub.status, 404);
+  const sub = await call('POST', `/public/vehicles/${id}/push`, { body: { token: clientToken, sig: k.sig(`GARDE-PUSH-1|${id}|${clientToken}`) } });
+  assert.equal(sub.status, 204, JSON.stringify(sub.body));
+  ok("abonnement aux notifications : accepté avec la clé du client, refusé avec une autre signature");
+
+  assert.ok([403, 404].includes((await call('GET', `/centers/${centerId}/audit`, { token: A.accessToken })).status));
+  assert.ok([403, 404].includes((await call('POST', `/vehicles/${id}/owner-key/reset`, { token: A.accessToken, body: { reason: 'test agent' } })).status));
+  ok("le journal d'activité et la réinitialisation de clé sont réservés au propriétaire");
+
+  const noReason = await call('POST', `/vehicles/${id}/owner-key/reset`, { token: O.accessToken, body: {} });
+  assert.ok(noReason.status >= 400 && noReason.status < 500);
+  const reset = await call('POST', `/vehicles/${id}/owner-key/reset`, { token: O.accessToken, body: { reason: 'Téléphone du client perdu' } });
+  assert.equal(reset.status, 200, JSON.stringify(reset.body));
+  assert.equal((await call('GET', `/public/vehicles/${id}/key`)).body.ownerKey, null);
+  ok('réinitialisation de clé par le propriétaire (motif obligatoire) ; le véhicule redevient non sécurisé');
+
+  const k2 = mk();
+  const n2 = nonce();
+  assert.equal((await call('POST', `/vehicles/${id}/owner-key`, { token: A.accessToken, body: { ownerKey: k2.pub, nonce: n2, sig: k2.sig(`GARDE-ENROLL-1|${id}|${n2}`) } })).status, 200);
+  const manual = await call('POST', `/vehicles/${id}/collect`, { token: A.accessToken, body: { pickupCheck: 'exact', ticketVerified: true, pickupMethod: 'manual' } });
+  assert.equal(manual.status, 200, JSON.stringify(manual.body));
+  const risky = await call('GET', `/centers/${centerId}/audit?filter=risky`, { token: O.accessToken });
+  assert.equal(risky.status, 200);
+  assert.ok(risky.body.entries.some((e) => e.vehicleId === id && e.details.secured === true));
+  assert.ok(risky.body.riskyLast30Days >= 1);
+  const keys = await call('GET', `/centers/${centerId}/audit?filter=keys`, { token: O.accessToken });
+  assert.ok(keys.body.entries.some((e) => e.action === 'vehicle.keyreset' && e.details.reason));
+  ok("remise sans la clé du client sur un véhicule sécurisé : signalée dans le journal du propriétaire");
+}
+
 // --- Sessions ---------------------------------------------------------------
 const rotated = await call('POST', '/auth/refresh', { body: { refreshToken: O.refreshToken } });
 assert.equal(rotated.status, 200, JSON.stringify(rotated.body));

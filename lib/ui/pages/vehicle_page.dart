@@ -9,6 +9,7 @@ import '../../core/icons.dart';
 import '../../core/plates.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../net/api_exception.dart';
 import '../../security/pickup_crypto.dart';
 import '../../state/app_controller.dart';
 import '../../state/query_cache.dart';
@@ -128,6 +129,76 @@ class _VehiclePageState extends State<VehiclePage> {
     if (!mounted) return;
     await _load();
     if (mounted) showToast(context, 'Véhicule sécurisé avec le téléphone du client.');
+  }
+
+  /// Propriétaire du centre : retire la clé du téléphone du client (téléphone perdu, changé,
+  /// enrôlement douteux). Le motif est obligatoire et conservé dans le journal d'activité.
+  Future<void> _resetKey(Vehicle v) async {
+    final reason = await _askReason();
+    if (reason == null || !mounted) return;
+    try {
+      await AppScope.read(context).resetOwnerKey(v, reason: reason);
+    } catch (e, st) {
+      if (e is! ApiException) ErrorReporter.report(e, st, where: 'réinitialisation de la clé');
+      if (mounted) {
+        showToast(
+          context,
+          e is ApiException ? e.message : 'Opération impossible. Réessayez.',
+          error: true,
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _keyProof = null);
+    await _load();
+    if (mounted) showToast(context, 'Clé réinitialisée. Vous pouvez sécuriser à nouveau le véhicule.');
+  }
+
+  Future<String?> _askReason() {
+    final p = context.pal;
+    final ctrl = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          backgroundColor: p.sheet,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          title: Text('Réinitialiser la clé ?', style: ctx.tt.titleLarge),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'À faire seulement après avoir contrôlé l\'identité du client en personne. '
+                'L\'ancien téléphone sera prévenu et ne pourra plus faire sortir ce véhicule.',
+                style: ctx.tt.bodyMedium?.copyWith(height: 1.35),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                maxLength: 200,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(labelText: 'Motif (obligatoire)'),
+                onChanged: (_) => setLocal(() {}),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('Annuler', style: TextStyle(color: p.textSoft, fontSize: 17, fontWeight: FontWeight.w600)),
+            ),
+            TextButton(
+              onPressed: ctrl.text.trim().length < 3 ? null : () => Navigator.pop(ctx, ctrl.text.trim()),
+              child: Text('Réinitialiser', style: TextStyle(color: p.danger, fontSize: 17, fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _scanPlate() async {
@@ -321,6 +392,7 @@ class _VehiclePageState extends State<VehiclePage> {
         if (value == 'edit') _edit(v);
         if (value == 'delete') _delete(v);
         if (value == 'secure') _secure(v);
+        if (value == 'resetkey') _resetKey(v);
       },
       itemBuilder: (_) => [
         PopupMenuItem<String>(
@@ -333,6 +405,13 @@ class _VehiclePageState extends State<VehiclePage> {
             value: 'secure',
             height: 52,
             child: Text('Sécuriser avec le téléphone du client', style: context.tt.bodyLarge),
+          ),
+        // Téléphone du client perdu, ou enrôlement douteux : le propriétaire du centre peut repartir de zéro.
+        if (v.isSecured && !v.isCollected && AppScope.read(context).roleOf(v.centerId) == 'owner')
+          PopupMenuItem<String>(
+            value: 'resetkey',
+            height: 52,
+            child: Text('Réinitialiser la clé du client', style: context.tt.bodyLarge),
           ),
         // Sur un centre synchronisé, seul le propriétaire supprime (preuve de remise / paiements).
         if (AppScope.read(context).canManage(v.centerId))

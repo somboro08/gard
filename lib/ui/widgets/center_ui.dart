@@ -174,7 +174,7 @@ String _accountSubtitle(AppController c) {
   return switch (c.sync?.status.phase) {
     SyncPhase.syncing => 'Synchronisation en cours…',
     SyncPhase.offline => 'Hors-ligne',
-    SyncPhase.error => 'Erreur de synchronisation',
+    SyncPhase.error => 'Synchronisation impossible',
     _ => s.user?.name ?? 'Connecté',
   };
 }
@@ -231,12 +231,25 @@ class _SettingsSheet extends StatelessWidget {
           const SizedBox(height: 14),
           ActionTile(
             icon: AppIcons.account,
-            title: 'Compte et synchronisation',
+            title: 'Mon compte',
             subtitle: _accountSubtitle(c),
             onTap: () {
               Navigator.pop(context);
               context.push('/account');
             },
+          ),
+          const SizedBox(height: 4),
+          ActionTile(
+            icon: AppIcons.bell,
+            title: 'Notifications',
+            subtitle: c.notificationsEnabled
+                ? 'Confirmations et rappels de fin de garde'
+                : 'Désactivées sur ce téléphone',
+            onTap: () => c.setNotificationsEnabled(!c.notificationsEnabled),
+            trailing: Switch(
+              value: c.notificationsEnabled,
+              onChanged: (v) => c.setNotificationsEnabled(v),
+            ),
           ),
           const SizedBox(height: 4),
           ActionTile(
@@ -263,16 +276,65 @@ class _SettingsSheet extends StatelessWidget {
               },
             ),
           ],
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Text(
-              'Garde · 1.0\nHors-ligne d\'abord : les données sont enregistrées sur cet appareil (SQLite) '
-              'et synchronisées avec votre compte quand Internet est disponible.',
-              style: context.tt.bodySmall?.copyWith(height: 1.4),
+          if (c.current != null && c.roleOf(c.current!.id) == 'owner') ...[
+            const SizedBox(height: 4),
+            ActionTile(
+              icon: AppIcons.note,
+              title: 'Journal d\'activité',
+              subtitle: 'Remises, paiements, suppressions, clés',
+              onTap: () {
+                final id = c.current!.id;
+                Navigator.pop(context);
+                context.push('/center/$id/audit');
+              },
             ),
-          ),
+          ],
+          const SizedBox(height: 10),
+          const _VersionFooter(),
         ],
+      ),
+    );
+  }
+}
+
+/// Pied de la feuille de réglages. Sept appuis rapides sur la version ouvrent les réglages
+/// avancés (réservés au dépannage) ; l'utilisateur ordinaire n'a jamais à les voir.
+class _VersionFooter extends StatefulWidget {
+  const _VersionFooter();
+
+  @override
+  State<_VersionFooter> createState() => _VersionFooterState();
+}
+
+class _VersionFooterState extends State<_VersionFooter> {
+  int _taps = 0;
+  DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
+
+  Future<void> _tap() async {
+    final now = DateTime.now();
+    _taps = now.difference(_last) > const Duration(seconds: 2) ? 1 : _taps + 1;
+    _last = now;
+    if (_taps < 7) return;
+    _taps = 0;
+    final c = AppScope.read(context);
+    await c.setDevMode(!c.devMode);
+    if (mounted) {
+      showToast(context, c.devMode ? 'Réglages avancés activés.' : 'Réglages avancés masqués.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _tap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+        child: Text(
+          'Garde · version 1.0\nVos données sont enregistrées sur ce téléphone et envoyées à votre '
+          'compte dès qu\'Internet est disponible.',
+          style: context.tt.bodySmall?.copyWith(height: 1.4),
+        ),
       ),
     );
   }

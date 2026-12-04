@@ -31,16 +31,32 @@ Pas de SMS pour l'instant (aucun fournisseur branché).
 - Agent qui prétend avoir vérifié : le serveur revérifie la signature.
 - Un téléphone par véhicule : aucune corrélation entre deux centres ou deux dépôts.
 
-## Limites connues (à traiter ensuite)
-- Une seule clé par véhicule, jamais remplaçable (téléphone perdu → remise manuelle tracée).
-- Pas de biométrie/code sur le téléphone du client : un téléphone déverrouillé suffit.
-  (Prochaine étape : `local_auth` + clé protégée par le Keystore.)
-- Un agent malveillant peut enrôler **sa propre clé** à la place de celle du client (collusion
-  agent + voleur) : l'enrôlement doit se faire devant le client. Contre-mesure possible : envoyer
-  au client un SMS/notification quand une clé est enrôlée.
-- Le propriétaire du centre n'a pas encore d'écran d'audit des remises « manuelles » sur véhicules sécurisés.
+## Durcissement (v2)
+
+| Limite de la v1 | Réponse |
+|---|---|
+| Téléphone déverrouillé = suffisant | Chaque action du client (sécuriser, prouver, oublier) exige **l'empreinte / le visage / le verrouillage d'écran** (`local_auth`). Un téléphone sans aucun verrouillage utilise un **code à 4–6 chiffres** propre à l'appli (condensé PBKDF2 salé dans le coffre ; 5 erreurs = blocage de 5 min). |
+| Clé jamais remplaçable | Le **propriétaire du centre** peut **réinitialiser la clé** d'un véhicule (fiche › ⋮ › « Réinitialiser la clé du client ») : motif obligatoire, journalisé, l'ancien téléphone est prévenu puis détaché ; le véhicule peut être sécurisé à nouveau. Nécessite Internet. |
+| Agent qui enrôle **sa propre clé** (collusion) | Trois garde-fous : (1) le téléphone du client **compare la clé enregistrée par le centre à la sienne** (Espace client : « Vérifié auprès du centre » / alerte rouge) ; (2) le client reçoit une **notification** à la remise et en cas de remise sans sa clé ; (3) le propriétaire voit **qui a enrôlé quoi** dans le journal. |
+| Pas d'écran d'audit | **Journal d'activité** (Réglages › propriétaire) : remises, encaissements, suppressions, clés ; filtre « Remises sans clé » + compteur sur 30 jours ; le serveur marque `secured` à chaque remise. |
+
+### Notifications liées à la sécurité
+- Remise d'un véhicule sécurisé **sans** la clé du client : alerte au propriétaire et au téléphone du client.
+- Clé réinitialisée : alerte au téléphone du client (ancien appareil).
+- L'abonnement du téléphone du client aux alertes de **son** véhicule n'exige aucun compte : il est
+  prouvé par une signature avec la clé enrôlée (`GARDE-PUSH-1|<vehicleId>|<jeton>`).
+
+## Limites restantes (assumées)
+- Un client qui **n'a jamais enrôlé** son téléphone (agent complice qui a enrôlé sa propre clé sans lui)
+  ne peut pas le détecter lui-même : seuls le journal du propriétaire et la réinitialisation le couvrent.
+  L'enrôlement doit toujours se faire devant le client.
+- Téléphone du client perdu **et** propriétaire injoignable : remise manuelle, tracée et signalée.
+- Les alertes à distance exigent que Firebase soit configuré ; sans lui, les contrôles restent actifs
+  mais sans notification.
+- Le verrouillage d'écran protège contre un tiers, pas contre un client contraint de l'utiliser.
 
 ## Fichiers
 `lib/security/pickup_crypto.dart` (protocole, tests dans `test/pickup_crypto_test.dart`, vecteur
 partagé avec Node), `server/src/pickup.ts`, `server/migrations/002_pickup_keys.sql`,
-`lib/ui/pages/{exchange,client}_page.dart`.
+`lib/ui/pages/{exchange,client,audit}_page.dart`, `lib/security/{pin_store,local_auth_lock}.dart`,
+`server/src/routes/{public,audit}.ts`, `server/migrations/003_push_and_audit.sql`.

@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Analyze, test and build APK debug
+    name: Analyser, tester et construire l'APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout du code
@@ -72,12 +72,36 @@ jobs:
       - name: Exécuter les tests
         run: flutter test --reporter expanded
 
-      - name: Construire l'APK debug
-        run: flutter build apk --debug
+      # Signature (facultative) : si les secrets ANDROID_KEYSTORE_* existent, l'APK est signé avec
+      # votre clé (les mises à jour s'installent par-dessus la version précédente). Sinon : clé de test.
+      - name: Préparer la clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/garde.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/garde.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          else
+            echo "Aucune clé de signature : APK signé avec la clé de test."
+          fi
+
+      # L'adresse du serveur et la configuration des notifications viennent des « Variables » du
+      # dépôt (Settings > Secrets and variables > Actions > Variables) : jamais du code.
+      - name: Construire l'APK
+        run: |
+          flutter build apk --release \
+            --dart-define=API_URL="${{ vars.API_URL }}" \
+            --dart-define=FIREBASE_API_KEY="${{ vars.FIREBASE_API_KEY }}" \
+            --dart-define=FIREBASE_APP_ID="${{ vars.FIREBASE_APP_ID }}" \
+            --dart-define=FIREBASE_PROJECT_ID="${{ vars.FIREBASE_PROJECT_ID }}" \
+            --dart-define=FIREBASE_SENDER_ID="${{ vars.FIREBASE_SENDER_ID }}"
 
       - name: Déposer l'APK en artefact
         uses: actions/upload-artifact@v4
         with:
-          name: garde-apk-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: garde-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30

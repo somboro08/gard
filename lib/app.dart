@@ -25,6 +25,8 @@ class _GardeAppState extends State<GardeApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Un clic sur une notification ouvre la fiche du véhicule concerné.
+    widget.controller.notifications?.attach((id) => _router.push('/vehicle/$id'));
   }
 
   /// Retour au premier plan : on récupère ce que les autres appareils ont fait.
@@ -32,12 +34,14 @@ class _GardeAppState extends State<GardeApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       widget.controller.sync?.requestSync(immediate: true);
+      widget.controller.refreshReminders();
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.controller.notifications?.detach();
     _router.dispose();
     super.dispose();
   }

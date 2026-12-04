@@ -17,8 +17,8 @@ import '../widgets/feedback.dart';
 import '../widgets/fields.dart';
 import '../widgets/info_row.dart';
 
-/// Compte (facultatif) et synchronisation : connexion / inscription, état de la synchro,
-/// modifications refusées, adresse du serveur, diagnostic.
+/// Compte (facultatif) : connexion / inscription, état de la synchronisation, modifications non
+/// enregistrées. Les réglages de dépannage (adresse, journal) n'apparaissent qu'en mode avancé.
 class AccountPage extends StatefulWidget {
   const AccountPage({super.key});
 
@@ -127,7 +127,7 @@ class _AccountPageState extends State<AccountPage> {
       message: pending > 0
           ? '$pending modification${pending > 1 ? 's' : ''} n\'${pending > 1 ? 'ont' : 'a'} pas encore été envoyée${pending > 1 ? 's' : ''} '
               'et seront PERDUES. Connectez-vous à Internet et synchronisez d\'abord.'
-          : 'Les données de cet appareil seront effacées. Elles restent sur le serveur : '
+          : 'Les données de ce téléphone seront effacées. Elles restent sauvegardées sur votre compte : '
               'vous les retrouverez en vous reconnectant.',
       confirmLabel: 'Se déconnecter',
       danger: true,
@@ -152,7 +152,7 @@ class _AccountPageState extends State<AccountPage> {
     await c.saveSetting('api_url', url);
     _server.text = url;
     await c.sync?.refresh();
-    if (mounted) showToast(context, url.isEmpty ? 'Mode local (aucun serveur).' : 'Serveur enregistré.');
+    if (mounted) showToast(context, url.isEmpty ? 'Mode local (sans compte).' : 'Adresse enregistrée.');
   }
 
   @override
@@ -162,7 +162,7 @@ class _AccountPageState extends State<AccountPage> {
     final signedIn = c.session?.signedIn ?? false;
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: simpleBar(context, 'Compte et synchronisation'),
+      appBar: simpleBar(context, 'Mon compte'),
       body: SafeArea(
         child: ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -170,9 +170,12 @@ class _AccountPageState extends State<AccountPage> {
           children: [
             if (signedIn) ..._signedIn(context, c) else ..._signedOut(context, c),
             const SizedBox(height: 28),
-            _serverSection(context),
-            const SizedBox(height: 20),
-            _diagnostic(context),
+            // Dépannage : visible seulement après activation du mode avancé (réglages).
+            if (c.devMode) ...[
+              _serverSection(context),
+              const SizedBox(height: 20),
+              _diagnostic(context),
+            ],
           ],
         ),
       ),
@@ -289,7 +292,8 @@ class _AccountPageState extends State<AccountPage> {
       if (!configured) ...[
         const SizedBox(height: 14),
         Text(
-          'Aucun serveur configuré : renseignez son adresse ci-dessous pour activer la connexion.',
+          'La connexion à un compte n\'est pas encore disponible dans cette version. '
+          'Vous pouvez utiliser l\'application normalement, sans compte.',
           style: context.tt.bodySmall?.copyWith(color: p.warn, height: 1.35),
         ),
       ],
@@ -329,7 +333,7 @@ class _AccountPageState extends State<AccountPage> {
         InfoRow(icon: AppIcons.sync, label: 'Synchronisation', value: label, valueColor: color),
         InfoRow(
           icon: AppIcons.clock,
-          label: 'Dernière synchro',
+          label: 'Dernière mise à jour',
           value: st.lastSyncAt == null ? 'Pas encore' : Fmt.dateTime(st.lastSyncAt!),
         ),
         InfoRow(
@@ -372,11 +376,11 @@ class _AccountPageState extends State<AccountPage> {
         ),
       if (_failed.isNotEmpty) ...[
         const SizedBox(height: 26),
-        Text('Modifications refusées par le serveur', style: context.tt.titleMedium),
+        Text('Modifications non enregistrées', style: context.tt.titleMedium),
         const SizedBox(height: 4),
         Text(
-          'Ces actions n\'ont pas pu être appliquées (droits insuffisants, données en conflit…). '
-          'Les données du serveur ont été rétablies sur cet appareil.',
+          'Ces actions n\'ont pas pu être enregistrées (droits insuffisants, véhicule déjà modifié…). '
+          'Les informations de votre compte ont été rétablies sur ce téléphone.',
           style: context.tt.bodySmall?.copyWith(height: 1.35),
         ),
         const SizedBox(height: 8),
@@ -484,11 +488,11 @@ class _AccountPageState extends State<AccountPage> {
         childrenPadding: EdgeInsets.zero,
         iconColor: p.textSoft,
         collapsedIconColor: p.textSoft,
-        title: Text('Serveur (avancé)', style: context.tt.titleMedium),
+        title: Text('Connexion (avancé)', style: context.tt.titleMedium),
         children: [
           AppField(
             controller: _server,
-            label: 'Adresse de l\'API',
+            label: 'Adresse du service',
             hint: 'https://api.exemple.com',
             icon: AppIcons.building,
             keyboardType: TextInputType.url,
@@ -512,7 +516,7 @@ class _AccountPageState extends State<AccountPage> {
         childrenPadding: EdgeInsets.zero,
         iconColor: p.textSoft,
         collapsedIconColor: p.textSoft,
-        title: Text('Diagnostic', style: context.tt.titleMedium),
+        title: Text('Journal de dépannage', style: context.tt.titleMedium),
         subtitle: Text(
           lines.isEmpty ? 'Aucune erreur enregistrée' : '${lines.length} événement(s)',
           style: context.tt.bodySmall,
@@ -535,7 +539,7 @@ class _AccountPageState extends State<AccountPage> {
               icon: AppIcons.copy,
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: lines.join('\n')));
-                if (mounted) showToast(this.context, 'Diagnostic copié.');
+                if (mounted) showToast(this.context, 'Journal copié.');
               },
             ),
           ],

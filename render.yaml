@@ -1,0 +1,33 @@
+# Déploiement sur Render en un clic : « New › Blueprint » puis choisir ce dépôt.
+# Crée la base PostgreSQL et le service API (dossier server/), relie les deux et génère JWT_SECRET.
+# Détails et limites des offres gratuites : docs/DEPLOY.md
+services:
+  - type: web
+    name: garde-api
+    runtime: docker
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    plan: free
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: garde-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DISPLAY_TIMEZONE
+        value: Africa/Porto-Novo
+      # Notifications à distance : contenu JSON du compte de service Firebase (voir docs/DEPLOY.md).
+      # Laissez vide pour les désactiver : l'appli garde ses rappels locaux.
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
+
+databases:
+  - name: garde-db
+    plan: free
+    databaseName: garde
+    user: garde

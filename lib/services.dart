@@ -6,9 +6,15 @@ import 'data/sqlite_sync_store.dart';
 import 'net/api_client.dart';
 import 'net/api_config.dart';
 import 'net/token_store.dart';
+import 'notifications/notification_service.dart';
+import 'notifications/push_service.dart';
+import 'security/local_auth_lock.dart';
 import 'security/pickup_crypto.dart';
+import 'security/pin_store.dart';
 import 'security/secure_secret_store.dart';
 import 'state/app_controller.dart';
+import 'sync/audit_service.dart';
+import 'sync/client_service.dart';
 import 'sync/connectivity.dart';
 import 'sync/session.dart';
 import 'sync/sync_service.dart';
@@ -20,8 +26,21 @@ import 'sync/team_service.dart';
 /// (plugin indisponible…), elle reste utilisable en mode local au lieu de planter.
 Future<AppController> createAppController() async {
   final repo = SqliteParkingRepository();
-  final controller = AppController(repo)..vault = ClientVault(SecureSecretStore());
+  final secrets = SecureSecretStore();
+  final controller = AppController(repo)
+    ..vault = ClientVault(secrets)
+    ..presence = UserPresence(lock: LocalAuthLock(), pin: PinStore(secrets));
   await controller.init(); // ouvre SQLite (migrations comprises)
+
+  // Notifications locales (confirmations, rappels) : indépendantes du réseau.
+  final notifications = NotificationService();
+  controller.notifications = notifications;
+  try {
+    await notifications.init();
+    if (controller.notificationsEnabled) await notifications.requestPermission();
+  } catch (e, st) {
+    ErrorReporter.report(e, st, where: 'notifications');
+  }
 
   try {
     final store = SqliteSyncStore(repo);
@@ -48,14 +67,31 @@ Future<AppController> createAppController() async {
       ..syncStore = store
       ..session = session
       ..team = TeamService(api)
+      ..audit = AuditService(api)
+      ..client = ClientService(api)
       ..apiConfig = config;
+
+    // Notifications venant des autres téléphones (facultatif : demande la configuration Firebase).
+    final push = PushService(
+      notifications: notifications,
+      api: api,
+      client: controller.client!,
+      vault: controller.vault,
+    );
+    controller.push = push;
+    session.onBeforeLogout = push.unregisterAccount;
+    session.addListener(() {
+      if (session.signedIn && !session.expired) unawaited(push.syncRegistrations(signedIn: true));
+    });
 
     await session.init();
     await controller.loadRoles();
     await net.start();
     await sync.start();
+    unawaited(push.init().then((_) => push.syncRegistrations(signedIn: session.signedIn && !session.expired)));
   } catch (e, st) {
     ErrorReporter.report(e, st, where: 'démarrage synchro');
   }
+  unawaited(controller.refreshReminders());
   return controller;
 }

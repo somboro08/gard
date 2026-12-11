@@ -90,10 +90,11 @@ jobs:
 
       # L'adresse du serveur et la configuration des notifications viennent des « Variables » du
       # dépôt (Settings > Secrets and variables > Actions > Variables) : jamais du code.
+      # Sans variable API_URL, l'adresse du backend déployé ci-dessous sert de valeur par défaut.
       - name: Construire l'APK
         run: |
           flutter build apk --release \
-            --dart-define=API_URL="${{ vars.API_URL }}" \
+            --dart-define=API_URL="${{ vars.API_URL || 'https://gard-aalt.onrender.com' }}" \
             --dart-define=FIREBASE_API_KEY="${{ vars.FIREBASE_API_KEY }}" \
             --dart-define=FIREBASE_APP_ID="${{ vars.FIREBASE_APP_ID }}" \
             --dart-define=FIREBASE_PROJECT_ID="${{ vars.FIREBASE_PROJECT_ID }}" \

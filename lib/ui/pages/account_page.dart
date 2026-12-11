@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -20,7 +22,10 @@ import '../widgets/info_row.dart';
 /// Compte (facultatif) : connexion / inscription, état de la synchronisation, modifications non
 /// enregistrées. Les réglages de dépannage (adresse, journal) n'apparaissent qu'en mode avancé.
 class AccountPage extends StatefulWidget {
-  const AccountPage({super.key});
+  const AccountPage({super.key, this.startRegister = false});
+
+  /// Ouvre directement l'onglet « Inscription ».
+  final bool startRegister;
 
   @override
   State<AccountPage> createState() => _AccountPageState();
@@ -36,12 +41,14 @@ class _AccountPageState extends State<AccountPage> {
   bool _register = false;
   bool _showPassword = false;
   bool _busy = false;
+  bool _slow = false;
   String? _error;
   List<OutboxOp> _failed = const [];
 
   @override
   void initState() {
     super.initState();
+    _register = widget.startRegister;
     final c = AppScope.read(context);
     _server.text = c.apiConfig?.url ?? '';
     c.sync?.addListener(_onSync);
@@ -84,7 +91,12 @@ class _AccountPageState extends State<AccountPage> {
     if (session == null) return;
     setState(() {
       _busy = true;
+      _slow = false;
       _error = null;
+    });
+    // Hébergement gratuit : le service peut mettre jusqu'à une minute à se réveiller.
+    final slowTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted && _busy) setState(() => _slow = true);
     });
     final hadCenters = c.centers.isNotEmpty;
     try {
@@ -104,17 +116,23 @@ class _AccountPageState extends State<AccountPage> {
       if (!hadCenters) {
         await c.sync?.syncNow();
         if (!mounted) return;
-        if (c.centers.isNotEmpty) {
-          context.go('/find');
-          return;
-        }
+        // Compte retrouvé avec ses centres : direction l'accueil. Nouveau compte : créer le 1er centre
+        // (il sera sauvegardé et partagé automatiquement).
+        context.go(c.centers.isNotEmpty ? '/find' : '/onboarding');
+        return;
       }
       showToast(context, 'Connecté.');
     } catch (e, st) {
       if (e is! ApiException) ErrorReporter.report(e, st, where: 'connexion');
       if (mounted) setState(() => _error = _message(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      slowTimer.cancel();
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _slow = false;
+        });
+      }
     }
   }
 
@@ -136,7 +154,10 @@ class _AccountPageState extends State<AccountPage> {
     setState(() => _busy = true);
     try {
       await c.session?.logout();
-      if (mounted) context.go('/onboarding');
+      if (mounted) {
+        await c.setWelcomeSkipped(false);
+        if (mounted) context.go('/onboarding');
+      }
     } catch (e, st) {
       ErrorReporter.report(e, st, where: 'déconnexion');
       if (mounted) showToast(context, 'Déconnexion impossible. Réessayez.', error: true);
@@ -287,6 +308,13 @@ class _AccountPageState extends State<AccountPage> {
               child: Text(_error!, style: context.tt.bodyMedium?.copyWith(color: p.danger)),
             ),
           ],
+        ),
+      ],
+      if (_slow) ...[
+        const SizedBox(height: 14),
+        Text(
+          'Un instant… le service démarre, cela peut prendre jusqu\'à une minute.',
+          style: context.tt.bodySmall?.copyWith(color: p.goldText, height: 1.35),
         ),
       ],
       if (!configured) ...[

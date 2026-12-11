@@ -88,6 +88,7 @@ Future<AppController> createAppController() async {
     await controller.loadRoles();
     await net.start();
     await sync.start();
+    unawaited(api.wake());
     unawaited(push.init().then((_) => push.syncRegistrations(signedIn: session.signedIn && !session.expired)));
   } catch (e, st) {
     ErrorReporter.report(e, st, where: 'démarrage synchro');

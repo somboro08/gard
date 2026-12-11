@@ -1,5 +1,6 @@
 # Déploiement sur Render en un clic : « New › Blueprint » puis choisir ce dépôt.
-# Crée la base PostgreSQL et le service API (dossier server/), relie les deux et génère JWT_SECRET.
+# Crée le service API (dossier server/) et génère JWT_SECRET. La base PostgreSQL est hébergée sur
+# Supabase : collez son adresse dans la variable DATABASE_URL (Render › Environment).
 # Détails et limites des offres gratuites : docs/DEPLOY.md
 services:
   - type: web
@@ -13,10 +14,11 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # Adresse PostgreSQL de Supabase (Connect › « Session pooler »), jamais dans Git.
       - key: DATABASE_URL
-        fromDatabase:
-          name: garde-db
-          property: connectionString
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
       - key: JWT_SECRET
         generateValue: true
       - key: DISPLAY_TIMEZONE
@@ -25,9 +27,3 @@ services:
       # Laissez vide pour les désactiver : l'appli garde ses rappels locaux.
       - key: FIREBASE_SERVICE_ACCOUNT
         sync: false
-
-databases:
-  - name: garde-db
-    plan: free
-    databaseName: garde
-    user: garde

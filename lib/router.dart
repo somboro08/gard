@@ -10,6 +10,7 @@ import 'ui/pages/audit_page.dart';
 import 'ui/pages/client_page.dart';
 import 'ui/pages/exchange_page.dart';
 import 'ui/pages/team_page.dart';
+import 'ui/pages/welcome_page.dart';
 import 'ui/pages/center_form_page.dart';
 import 'ui/pages/find_page.dart';
 import 'ui/pages/register_page.dart';
@@ -26,7 +27,8 @@ import 'ui/widgets/fluid.dart';
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
 /// Routes :
-///  /onboarding            premier lancement (créer le 1er centre)
+///  /welcome               premier lancement : créer un compte / se connecter / continuer sans compte
+///  /onboarding            créer le 1er centre
 ///  /find   | /register    les 2 onglets du bas
 ///  /revenue               revenus par jour / semaine
 ///  /account               compte et synchronisation
@@ -46,13 +48,18 @@ GoRouter buildRouter(AppController controller) {
       final location = state.matchedLocation;
       if (controller.centers.isEmpty) {
         // Sans centre : accueil, ou écran Compte (se connecter pour retrouver ses centres).
-        const open = {'/onboarding', '/account', '/client', '/scan/request', '/scan/response'};
-        return open.contains(location) ? null : '/onboarding';
+        const open = {'/welcome', '/onboarding', '/account', '/client', '/scan/request', '/scan/response'};
+        if (open.contains(location)) return null;
+        return controller.shouldShowWelcome ? '/welcome' : '/onboarding';
       }
-      if (location == '/onboarding') return '/find';
+      if (location == '/onboarding' || location == '/welcome') return '/find';
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/welcome',
+        pageBuilder: (context, state) => fadePage(state, const WelcomePage()),
+      ),
       GoRoute(
         path: '/onboarding',
         pageBuilder: (context, state) => fadePage(state, const CenterFormPage(onboarding: true)),
@@ -83,7 +90,7 @@ GoRouter buildRouter(AppController controller) {
       GoRoute(
         path: '/account',
         parentNavigatorKey: rootNavigatorKey,
-        pageBuilder: (context, state) => slidePage(state, const AccountPage()),
+        pageBuilder: (context, state) => slidePage(state, AccountPage(startRegister: state.uri.queryParameters['mode'] == 'register')),
       ),
       GoRoute(
         path: '/client',

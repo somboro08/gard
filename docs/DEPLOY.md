@@ -36,25 +36,44 @@ au démarrage (migrations). Deux voies : **VPS avec Docker** (le plus simple à 
 
 Mise à jour : `git pull && docker compose -f docker-compose.prod.yml up -d --build`.
 
-## Voie 2 — Render (recommandé pour démarrer)
+## Voie 2 — Render (API) + Supabase (base de données)
 
-Le fichier `render.yaml` à la racine décrit tout (service API + base PostgreSQL).
+La base PostgreSQL est hébergée chez **Supabase** : la base gratuite de Render est supprimée au bout de
+30 jours, pas celle de Supabase. Render ne fait tourner que l'API.
 
-1. Render › **New › Blueprint** › choisissez le dépôt `somboro08/gard` › **Apply**.
-   Render crée la base `garde-db`, le service `garde-api`, relie `DATABASE_URL` et **génère `JWT_SECRET`**.
-2. Attendez le déploiement, puis ouvrez `https://garde-api-XXXX.onrender.com/health` : `{"status":"ok",…}`.
-3. Notez cette adresse : c'est la valeur de **`API_URL`** pour l'application (section suivante).
-4. (Notifications à distance) Renseignez `FIREBASE_SERVICE_ACCOUNT` dans Render › Environment (section Firebase).
+**1. Supabase** — créez un projet, puis **Connect › Connection string › Session pooler** (port 5432) et copiez
+l'adresse `postgresql://postgres.xxxx:[MOT-DE-PASSE]@aws-0-….pooler.supabase.com:5432/postgres`.
+- Choisissez bien le **Session pooler** : l'adresse « Direct connection » n'est qu'en IPv6 (Render ne l'atteint
+  pas) et le « Transaction pooler » (port 6543) ne convient pas aux migrations de l'API.
+- Remplacez `[MOT-DE-PASSE]` par le mot de passe du projet ; s'il contient `@ : / ? # %`, encodez-les
+  (`@` → `%40`, `#` → `%23`…) ou changez le mot de passe pour des lettres et des chiffres.
+- Seule la base de données est utilisée (pas Supabase Storage, ni son API). Aucune table à créer : l'API crée
+  son schéma toute seule au démarrage (migrations).
 
-**Offres gratuites — ce qu'il faut savoir**
-- Le service gratuit **s'endort après ~15 min sans requête** et met ~30–60 s à se réveiller : la première
-  synchronisation du matin sera lente (l'appli reste utilisable hors-ligne). Pendant son sommeil, les
-  **rappels de retard envoyés aux clients ne partent pas** (les rappels des agents sont locaux et fonctionnent
-  toujours). Solutions : un moniteur gratuit (UptimeRobot, cron-job.org) qui appelle `/health` toutes les
-  5 min, ou l'offre payante la moins chère de Render (service toujours actif).
-- La base PostgreSQL **gratuite de Render est supprimée après 30 jours** si elle n'est pas passée en offre
-  payante : **ne l'utilisez que pour tester**, et passez en payant avant d'enregistrer de vrais véhicules.
-- Autres hébergeurs (Railway, Fly.io…) : même principe, un service « Docker » sur le dossier `server/`.
+**2. Render** — New › Blueprint (`render.yaml`) ou Web Service Docker (`server/Dockerfile`), puis dans
+**Environment** :
+
+| Variable | Valeur |
+|---|---|
+| `DATABASE_URL` | l'adresse Supabase de l'étape 1 (**uniquement ici**) |
+| `DATABASE_SSL` | `true` (Supabase impose le chiffrement) |
+| `JWT_SECRET` | une longue valeur aléatoire (le Blueprint la génère) |
+| `FIREBASE_SERVICE_ACCOUNT` | facultatif, voir plus bas |
+
+Ouvrez `https://VOTRE-SERVICE.onrender.com/health` : `{"status":"ok",…}` = l'API et la base répondent.
+
+**Où va chaque adresse ?** L'adresse de la base (Supabase) reste **uniquement sur Render** : c'est un secret, elle
+ne va jamais dans l'application ni dans GitHub. L'application n'a besoin que de l'adresse de l'API Render
+(`API_URL`, section suivante). Changer de base ne demande donc **aucun nouveau build** de l'application.
+
+**Offre gratuite — ce qu'il faut savoir**
+- Le service Render **s'endort après ~15 min sans requête** et met ~30–60 s à se réveiller. L'application le
+  réveille dès son ouverture et l'écran de connexion patiente jusqu'à 90 s ; ses données restent utilisables
+  hors-ligne. Pendant son sommeil, les **rappels de retard envoyés aux clients ne partent pas** (ceux des
+  agents sont locaux). Solution : un moniteur gratuit (UptimeRobot, cron-job.org) qui appelle `/health` toutes
+  les 5 min, ou l'offre payante la moins chère de Render.
+- Supabase gratuit **met en pause un projet inactif pendant 7 jours** : l'appel régulier à `/health`
+  (qui interroge la base) l'évite.
 
 ## Notifications à distance (Firebase) — facultatif
 
@@ -78,7 +97,7 @@ Dans GitHub : **Settings › Secrets and variables › Actions › Variables ›
 
 | Variable | Valeur |
 |---|---|
-| `API_URL` | `https://garde-api-XXXX.onrender.com` (l'adresse de votre API) |
+| `API_URL` | `https://gard-aalt.onrender.com` (l'adresse de votre API Render ; valeur par défaut du workflow) |
 | `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID` | valeurs de Firebase (facultatif) |
 
 Puis **Actions › « CI — Builder l'APK » › Run workflow** : l'APK de l'artefact `garde-apk` pointe sur votre API.

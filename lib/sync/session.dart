@@ -81,7 +81,8 @@ class SessionController extends ChangeNotifier {
     if (!_api.isConfigured) {
       throw const ApiException(ApiErrorKind.offline, "La connexion à un compte n'est pas disponible pour le moment.");
     }
-    final j = asMap(await _api.post(path, body: body, auth: false));
+    // Hébergement gratuit : le premier appel après une période d'inactivité peut durer ~1 minute.
+    final j = asMap(await _api.post(path, body: body, auth: false, timeout: const Duration(seconds: 90)));
     final user = AuthUser.fromJson(j['user']);
     final access = j['accessToken'];
     final refresh = j['refreshToken'];

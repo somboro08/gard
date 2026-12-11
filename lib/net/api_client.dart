@@ -14,7 +14,7 @@ class ApiClient {
     required this.baseUrl,
     required this.tokens,
     http.Client? client,
-    this.timeout = const Duration(seconds: 15),
+    this.timeout = const Duration(seconds: 25),
   }) : _http = client ?? http.Client();
 
   /// Adresse de l'API (lue à chaque requête : modifiable sans redémarrer).
@@ -33,21 +33,28 @@ class ApiClient {
   Future<Object?> get(String path, {Map<String, String>? query, bool auth = true}) =>
       send('GET', path, query: query, auth: auth);
 
-  Future<Object?> post(String path, {Object? body, bool auth = true}) =>
-      send('POST', path, body: body ?? const {}, auth: auth);
+  Future<Object?> post(String path, {Object? body, bool auth = true, Duration? timeout}) =>
+      send('POST', path, body: body ?? const {}, auth: auth, timeout: timeout);
 
   Future<Object?> patch(String path, {Object? body}) => send('PATCH', path, body: body ?? const {});
 
   Future<Object?> delete(String path) => send('DELETE', path);
 
   /// Le serveur répond-il ? (sert à détecter le retour de la connexion)
-  Future<bool> ping() async {
+  Future<bool> ping({Duration? timeout}) async {
     try {
-      await _once('GET', '/health', auth: false);
+      await _once('GET', '/health', auth: false, timeout: timeout);
       return true;
     } on ApiException {
       return false;
     }
+  }
+
+  /// Réveille un hébergement gratuit qui s'endort après quelques minutes d'inactivité
+  /// (le premier appel peut prendre une minute). Sans effet, sans bruit si ça échoue.
+  Future<void> wake() async {
+    if (!isConfigured) return;
+    await ping(timeout: const Duration(seconds: 90));
   }
 
   Future<Object?> send(
@@ -56,13 +63,14 @@ class ApiClient {
     Map<String, String>? query,
     Object? body,
     bool auth = true,
+    Duration? timeout,
   }) async {
     try {
-      return await _once(method, path, query: query, body: body, auth: auth);
+      return await _once(method, path, query: query, body: body, auth: auth, timeout: timeout);
     } on ApiException catch (e) {
       // Jeton d'accès expiré : on renouvelle puis on rejoue UNE fois.
       if (e.kind == ApiErrorKind.unauthorized && auth && await _refresh()) {
-        return _once(method, path, query: query, body: body, auth: auth);
+        return _once(method, path, query: query, body: body, auth: auth, timeout: timeout);
       }
       rethrow;
     }
@@ -74,7 +82,9 @@ class ApiClient {
     Map<String, String>? query,
     Object? body,
     required bool auth,
+    Duration? timeout,
   }) async {
+    final limit = timeout ?? this.timeout;
     final base = baseUrl().trim().replaceAll(RegExp(r'/+$'), '');
     if (base.isEmpty) {
       throw const ApiException(ApiErrorKind.offline, "La connexion à un compte n'est pas disponible pour le moment.");
@@ -98,7 +108,7 @@ class ApiClient {
     try {
       final req = http.Request(method, uri)..headers.addAll(headers);
       if (body != null) req.body = jsonEncode(body);
-      res = await http.Response.fromStream(await _http.send(req).timeout(timeout)).timeout(timeout);
+      res = await http.Response.fromStream(await _http.send(req).timeout(limit)).timeout(limit);
     } on TimeoutException {
       throw const ApiException(ApiErrorKind.timeout, 'La connexion est trop lente. Réessayez.');
     } on SocketException {

@@ -63,11 +63,24 @@ class AppController extends ChangeNotifier {
   int _revision = 0;
   bool _notify = true;
   bool _devMode = false;
+  bool _welcomeSkipped = false;
   bool _remindersBusy = false;
   bool _remindersDirty = false;
 
   /// Notifications de cet appareil (confirmations et rappels) activées ?
   bool get notificationsEnabled => _notify;
+
+  /// Faut-il proposer « Créer un compte / Se connecter » à l'ouverture ? Seulement si la connexion
+  /// à un compte existe dans cette version, que personne n'est connecté et qu'on n'a pas choisi
+  /// de continuer sans compte.
+  bool get shouldShowWelcome =>
+      (apiConfig?.url ?? '').isNotEmpty && !(session?.signedIn ?? false) && !_welcomeSkipped;
+
+  Future<void> setWelcomeSkipped(bool v) async {
+    _welcomeSkipped = v;
+    await _repo.setSetting('welcome_skipped', v ? '1' : '0');
+    notifyListeners();
+  }
 
   /// Réglages avancés (adresse du serveur, journal technique), masqués par défaut.
   bool get devMode => _devMode;
@@ -127,6 +140,7 @@ class AppController extends ChangeNotifier {
     };
     _notify = (await _repo.getSetting('notifications')) != '0';
     _devMode = (await _repo.getSetting('dev_mode')) == '1';
+    _welcomeSkipped = (await _repo.getSetting('welcome_skipped')) == '1';
   }
 
   Future<void> setNotificationsEnabled(bool on) async {

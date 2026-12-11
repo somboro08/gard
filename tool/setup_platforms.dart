@@ -93,6 +93,15 @@ void _patchAndroidManifest() {
     }
   }
 
+  // Réseau : sans INTERNET, la version publiée ne peut joindre aucun serveur (seul le mode
+  // débogage l'ajoute tout seul).
+  if (!s.contains('android.permission.INTERNET')) {
+    const net = '''    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+''';
+    s = s.replaceFirst(RegExp(r'[ \t]*<application'), '$net    <application');
+  }
+
   // Notifications (rappels programmés), empreinte du client.
   if (!s.contains('POST_NOTIFICATIONS')) {
     const perms = '''    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>

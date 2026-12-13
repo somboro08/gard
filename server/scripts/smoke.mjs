@@ -32,6 +32,9 @@ console.log(`Test de bout en bout → ${base}`);
 
 const health = await call('GET', '/health');
 assert.equal(health.status, 200, `/health a répondu ${health.status}`);
+const cfg = await call('GET', '/app/config');
+assert.equal(cfg.status, 200, `/app/config a répondu ${cfg.status}`);
+assert.ok(Array.isArray(cfg.body.announcements), 'annonces absentes de /app/config');
 ok('le serveur répond et la base de données est joignable');
 
 // --- Comptes -----------------------------------------------------------------

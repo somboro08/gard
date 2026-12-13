@@ -7,7 +7,10 @@ import type { Db } from './db.js';
 import { ApiError } from './errors.js';
 import { Notifier } from './notifier.js';
 import { noopPush, type PushSender } from './push.js';
+import { adminRoutes } from './routes/admin.js';
+import { appConfigRoutes } from './routes/app-config.js';
 import { auditRoutes } from './routes/audit.js';
+import { SettingsStore } from './settings.js';
 import { deviceRoutes } from './routes/devices.js';
 import { publicRoutes } from './routes/public.js';
 import { authRoutes } from './routes/auth.js';
@@ -69,7 +72,21 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance & { no
     return { ok: true };
   });
 
-  await app.register(authRoutes(db, config), { prefix: '/auth' });
+  const settings = new SettingsStore(db);
+
+  // Maintenance : l'API refuse tout sauf l'état de santé, la configuration publique, la console
+  // d'administration et la déconnexion (l'application affiche le message et réessaiera).
+  app.addHook('onRequest', async (req, reply) => {
+    const path = req.url.split('?')[0] ?? '';
+    if (path === '/health' || path === '/app/config' || path.startsWith('/admin') || path === '/auth/logout') return;
+    const s = await settings.get();
+    if (s.maintenanceOn) {
+      return reply.status(503).send({ error: 'maintenance', message: s.maintenanceMessage });
+    }
+  });
+
+  await app.register(appConfigRoutes(db, settings));
+  await app.register(authRoutes(db, config, settings), { prefix: '/auth' });
   await app.register(centerRoutes(db));
   const notifier = new Notifier(db, opts.push ?? noopPush, app.log, config.displayTimeZone);
   app.decorate('notifier', notifier);
@@ -78,5 +95,6 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance & { no
   await app.register(vehicleRoutes(db, notifier));
   await app.register(paymentRoutes(db));
   await app.register(auditRoutes(db));
+  await app.register(adminRoutes(db, config, settings, notifier));
   return app as FastifyInstance & { notifier: Notifier };
 }

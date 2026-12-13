@@ -31,7 +31,12 @@ export class FakePush implements PushSender {
 }
 
 export async function start(opts: { rateLimit?: boolean; push?: PushSender } = {}): Promise<Ctx> {
-  const config = loadConfig({ DATABASE_URL, JWT_SECRET: 'test-secret-test-secret-test-secret-123' });
+  const config = loadConfig({
+    DATABASE_URL,
+    JWT_SECRET: 'test-secret-test-secret-test-secret-123',
+    ADMIN_USER: 'boss',
+    ADMIN_PASSWORD: 'admin-pass-for-tests',
+  });
   const db = createDb(config.databaseUrl);
   await db.query('DROP SCHEMA public CASCADE');
   await db.query('CREATE SCHEMA public');

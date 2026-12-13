@@ -21,6 +21,11 @@ services:
         value: "true"
       - key: JWT_SECRET
         generateValue: true
+      # Console /admin : identifiant et mot de passe (12 caractères minimum), à saisir dans Render › Environment.
+      - key: ADMIN_USER
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
       - key: DISPLAY_TIMEZONE
         value: Africa/Porto-Novo
       # Notifications à distance : contenu JSON du compte de service Firebase (voir docs/DEPLOY.md).

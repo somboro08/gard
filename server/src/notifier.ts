@@ -105,4 +105,23 @@ export class Notifier {
       })(),
     );
   }
+
+  /**
+   * Message à tous les téléphones (console d'administration). Attend la fin de l'envoi et renvoie
+   * le nombre d'appareils visés. [accounts] : membres connectés ; [clients] : téléphones de clients.
+   */
+  async broadcast(audience: 'accounts' | 'clients' | 'all', msg: PushMessage): Promise<{ accounts: number; clients: number }> {
+    const out = { accounts: 0, clients: 0 };
+    if (audience !== 'clients') {
+      const { rows } = await this.db.query<{ token: string }>('SELECT DISTINCT token FROM devices');
+      out.accounts = rows.length;
+      await this.deliver(rows.map((r) => r.token), msg, 'devices');
+    }
+    if (audience !== 'accounts') {
+      const { rows } = await this.db.query<{ token: string }>('SELECT DISTINCT token FROM client_devices');
+      out.clients = rows.length;
+      await this.deliver(rows.map((r) => r.token), msg, 'client_devices');
+    }
+    return out;
+  }
 }

@@ -10,6 +10,7 @@ au démarrage (migrations). Deux voies : **VPS avec Docker** (le plus simple à 
 |---|---|---|
 | `DATABASE_URL` | oui | `postgres://utilisateur:mot_de_passe@hôte:5432/base` |
 | `JWT_SECRET` | oui en production | 32 caractères minimum : `openssl rand -base64 48`. **Le changer déconnecte tout le monde.** |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | recommandé | Accès à la console `/admin` (mot de passe **12 caractères minimum** en production). Sans `ADMIN_PASSWORD`, la console est désactivée. |
 | `NODE_ENV` | oui | `production` |
 | `PORT` | non | 3000 par défaut |
 | `ACCESS_TTL_SECONDS` / `REFRESH_TTL_DAYS` | non | 900 s / 30 jours |
@@ -58,6 +59,7 @@ l'adresse `postgresql://postgres.xxxx:[MOT-DE-PASSE]@aws-0-….pooler.supabase.c
 | `DATABASE_URL` | l'adresse Supabase de l'étape 1 (**uniquement ici**) |
 | `DATABASE_SSL` | `true` (Supabase impose le chiffrement) |
 | `JWT_SECRET` | une longue valeur aléatoire (le Blueprint la génère) |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | identifiant et mot de passe de la console d'administration (12 caractères minimum) |
 | `FIREBASE_SERVICE_ACCOUNT` | facultatif, voir plus bas |
 
 Ouvrez `https://VOTRE-SERVICE.onrender.com/health` : `{"status":"ok",…}` = l'API et la base répondent.
@@ -140,3 +142,19 @@ restent en base ; elles n'affectent pas les vrais centres.)
 - HTTPS obligatoire : les jetons de connexion circulent dans les requêtes.
 - Pas de fournisseur SMS branché : pas de récupération de mot de passe par SMS pour l'instant
   (à ajouter avec la remise sécurisée).
+
+
+## Console d'administration (pilotage à distance)
+
+Une fois `ADMIN_USER` et `ADMIN_PASSWORD` définis sur Render, ouvrez `https://VOTRE-SERVICE.onrender.com/admin`.
+
+- **Tableau de bord** : comptes, centres, véhicules en garde, retards, encaissements, sessions.
+- **Utilisateurs** : recherche, suspension (avec motif), réactivation, déconnexion de tous les appareils, mot de passe temporaire.
+- **Centres** : propriétaires, membres, activité.
+- **Annonces** : message affiché dans l'appli à tous (ou aux comptes connectés), en *carte*, *fenêtre* ou *panneau du bas*, avec niveau (info, succès, attention, critique), bouton-lien, période de diffusion. Modifier une annonce la réaffiche à ceux qui l'avaient fermée.
+- **Réglages** : mode maintenance (message), version minimale obligatoire (blocage tant que non mise à jour), dernière version conseillée, lien de téléchargement, ouverture/fermeture des inscriptions.
+- **Notification** : envoi d'une notification push à tous (nécessite Firebase).
+- **Journal** : toutes les actions d'administration sont tracées.
+
+Sécurité : session par cookie `HttpOnly`/`SameSite=Strict` (8 h), 5 essais de connexion par minute, en-tête anti-CSRF, page sans script externe.
+Changer le mot de passe = le modifier sur Render (le service redémarre) ; changer `JWT_SECRET` déconnecte aussi la console.

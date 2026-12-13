@@ -4,7 +4,8 @@ import { requireAuth } from '../auth.js';
 import type { Config } from '../config.js';
 import { DUMMY_HASH, hashPassword, newRefreshToken, sha256, uuid, verifyPassword } from '../crypto.js';
 import { type Db, tx } from '../db.js';
-import { conflict, unauthorized } from '../errors.js';
+import { conflict, forbidden, unauthorized } from '../errors.js';
+import type { SettingsStore } from '../settings.js';
 import { normalizePhone } from '../plates.js';
 import { userJson } from '../serializers.js';
 import { parse } from '../validate.js';
@@ -24,7 +25,7 @@ const loginBody = z.object({ phone: phoneField, password: z.string().min(1).max(
 const refreshBody = z.object({ refreshToken: z.string().min(20).max(200) });
 
 export const authRoutes =
-  (db: Db, config: Config): FastifyPluginAsync =>
+  (db: Db, config: Config, settings: SettingsStore): FastifyPluginAsync =>
   async (app) => {
     const strict = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 
@@ -45,6 +46,9 @@ export const authRoutes =
 
     app.post('/register', strict, async (req, reply) => {
       const b = parse(registerBody, req.body);
+      if (!(await settings.get()).signupsEnabled) {
+        throw forbidden('Les inscriptions sont fermées pour le moment. Réessayez plus tard.');
+      }
       const id = uuid();
       const r = await db.query(
         `INSERT INTO users(id, phone, name, password_hash) VALUES ($1, $2, $3, $4)
@@ -58,12 +62,14 @@ export const authRoutes =
     app.post('/login', strict, async (req) => {
       const b = parse(loginBody, req.body);
       const { rows } = await db.query(
-        'SELECT id, phone, name, password_hash FROM users WHERE phone = $1',
+        'SELECT id, phone, name, password_hash, disabled_at FROM users WHERE phone = $1',
         [b.phone],
       );
       const u = rows[0];
       const ok = await verifyPassword(b.password, u?.password_hash ?? DUMMY_HASH);
       if (!u || !ok) throw unauthorized('Numéro ou mot de passe incorrect.');
+      if (u.disabled_at) throw forbidden('Ce compte est suspendu. Contactez le support.');
+      await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [u.id]);
       return { user: userJson(u), ...(await issueTokens(u.id)) };
     });
 
@@ -87,6 +93,8 @@ export const authRoutes =
           return { reuse: true as const };
         }
         if (new Date(t.expires_at) < new Date()) throw unauthorized('Session expirée.');
+        const who = await c.query('SELECT disabled_at FROM users WHERE id = $1', [t.user_id]);
+        if (!who.rows[0] || who.rows[0].disabled_at) throw unauthorized('Session invalide.');
         await c.query('UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1', [t.id]);
         const next = newRefreshToken();
         await c.query(

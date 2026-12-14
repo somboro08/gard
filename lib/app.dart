@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -6,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'core/theme.dart';
 import 'router.dart';
 import 'state/app_controller.dart';
+import 'ui/widgets/remote_notices.dart';
 
 class GardeApp extends StatefulWidget {
   const GardeApp({super.key, required this.controller});
@@ -34,6 +37,7 @@ class _GardeAppState extends State<GardeApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       widget.controller.sync?.requestSync(immediate: true);
+      unawaited(widget.controller.remote?.refresh());
       widget.controller.refreshReminders();
     }
   }
@@ -67,7 +71,9 @@ class _GardeAppState extends State<GardeApp> with WidgetsBindingObserver {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          builder: (context, child) => _SystemUi(child: child ?? const SizedBox.shrink()),
+          builder: (context, child) => _SystemUi(
+            child: RemoteOverlay(controller: widget.controller, child: child ?? const SizedBox.shrink()),
+          ),
         ),
       ),
     );

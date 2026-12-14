@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/icons.dart';
+import '../widgets/remote_notices.dart';
 import '../widgets/sync_banner.dart';
 
 /// Coquille de l'app : 2 onglets (Retrouver / Enregistrer) avec transition fluide.
@@ -20,6 +21,7 @@ class ShellPage extends StatelessWidget {
         children: [
           Expanded(child: _BranchStack(index: shell.currentIndex, children: children)),
           // État de la synchro (hors-ligne, envoi en cours, erreur) juste au-dessus de la navigation.
+          const RemoteBanners(),
           const SyncBanner(),
         ],
       ),

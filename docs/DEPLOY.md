@@ -152,7 +152,7 @@ Une fois `ADMIN_USER` et `ADMIN_PASSWORD` définis sur Render, ouvrez `https://V
 - **Utilisateurs** : recherche, suspension (avec motif), réactivation, déconnexion de tous les appareils, mot de passe temporaire.
 - **Centres** : propriétaires, membres, activité.
 - **Annonces** : message affiché dans l'appli à tous (ou aux comptes connectés), en *carte*, *fenêtre* ou *panneau du bas*, avec niveau (info, succès, attention, critique), bouton-lien, période de diffusion. Modifier une annonce la réaffiche à ceux qui l'avaient fermée.
-- **Réglages** : mode maintenance (message), version minimale obligatoire (blocage tant que non mise à jour), dernière version conseillée, lien de téléchargement, ouverture/fermeture des inscriptions.
+- **Réglages** : mode maintenance (message ; l'appli reste utilisable hors-ligne, seule la synchronisation est suspendue), version minimale obligatoire (blocage tant que non mise à jour), dernière version conseillée, lien de téléchargement, ouverture/fermeture des inscriptions.
 - **Notification** : envoi d'une notification push à tous (nécessite Firebase).
 - **Journal** : toutes les actions d'administration sont tracées.
 

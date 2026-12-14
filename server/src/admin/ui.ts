@@ -134,7 +134,7 @@ async function vSettings(v){
   const su=h('input',{type:'checkbox',checked:s.signupsEnabled});
   const save=()=>run(async()=>{await api('PUT','/settings',{maintenanceOn:mo.checked,maintenanceMessage:mm.value,minVersion:mv.value,latestVersion:lv.value,updateUrl:uu.value,signupsEnabled:su.checked});flash('Réglages enregistrés.');boot()});
   v.replaceChildren(h('div',{class:'card'},
-    h('h2',{},'Maintenance'),h('div',{class:'chk'},mo,h('span',{},'Mettre l\'application en maintenance (bloque l\'accès pour tous)')),h('label',{},'Message affiché'),mm,
+    h('h2',{},'Maintenance'),h('div',{class:'chk'},mo,h('span',{},'Mettre en maintenance (le serveur refuse les requêtes ; l\'appli reste utilisable hors-ligne et affiche le message)')),h('label',{},'Message affiché'),mm,
     h('h2',{},'Mises à jour'),h('div',{class:'row'},h('div',{},h('label',{},'Version minimale obligatoire'),mv),h('div',{},h('label',{},'Dernière version disponible'),lv)),h('label',{},'Lien de téléchargement (https)'),uu,
     h('p',{class:'mut'},'En dessous de la version minimale, l\'application est bloquée jusqu\'à la mise à jour. Entre la minimale et la dernière, une invitation non bloquante s\'affiche.'),
     h('h2',{},'Inscriptions'),h('div',{class:'chk'},su,h('span',{},'Autoriser la création de nouveaux comptes')),

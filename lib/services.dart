@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'core/app_info.dart';
 import 'core/error_reporter.dart';
 import 'data/sqlite_repository.dart';
 import 'data/sqlite_sync_store.dart';
@@ -8,6 +9,7 @@ import 'net/api_config.dart';
 import 'net/token_store.dart';
 import 'notifications/notification_service.dart';
 import 'notifications/push_service.dart';
+import 'remote/remote_config_service.dart';
 import 'security/local_auth_lock.dart';
 import 'security/pickup_crypto.dart';
 import 'security/pin_store.dart';
@@ -83,6 +85,15 @@ Future<AppController> createAppController() async {
     session.addListener(() {
       if (session.signedIn && !session.expired) unawaited(push.syncRegistrations(signedIn: true));
     });
+
+    final remote = RemoteConfigService(
+      api: api,
+      read: repo.getSetting,
+      write: repo.setSetting,
+      appVersion: appVersion,
+    );
+    controller.remote = remote;
+    await remote.init();
 
     await session.init();
     await controller.loadRoles();

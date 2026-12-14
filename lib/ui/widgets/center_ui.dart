@@ -289,6 +289,16 @@ class _SettingsSheet extends StatelessWidget {
               },
             ),
           ],
+          const SizedBox(height: 4),
+          ActionTile(
+            icon: AppIcons.info,
+            title: 'Aide et support',
+            subtitle: 'Questions fréquentes, nous contacter',
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/support');
+            },
+          ),
           const SizedBox(height: 10),
           const _VersionFooter(),
         ],

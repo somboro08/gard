@@ -18,10 +18,12 @@ import 'ui/pages/revenue_page.dart';
 import 'ui/pages/scan_plate_page.dart';
 import 'ui/pages/scan_qr_page.dart';
 import 'ui/pages/shell_page.dart';
+import 'ui/pages/support_page.dart';
 import 'ui/pages/ticket_page.dart';
 import 'ui/pages/vehicle_page.dart';
 import 'ui/widgets/bars.dart';
 import 'ui/widgets/empty_state.dart';
+import 'ui/widgets/exit_guard.dart';
 import 'ui/widgets/fluid.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -32,6 +34,7 @@ final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(deb
 ///  /find   | /register    les 2 onglets du bas
 ///  /revenue               revenus par jour / semaine
 ///  /account               compte et synchronisation
+///  /support               aide, contact du support, rapport technique
 ///  /center/:id/audit      journal d'activité (propriétaire)
 ///  /center/new            nouveau centre            (glisse depuis la droite)
 ///  /center/:id/edit       modifier un centre
@@ -58,11 +61,11 @@ GoRouter buildRouter(AppController controller) {
     routes: [
       GoRoute(
         path: '/welcome',
-        pageBuilder: (context, state) => fadePage(state, const WelcomePage()),
+        pageBuilder: (context, state) => fadePage(state, const ExitGuard(child: WelcomePage())),
       ),
       GoRoute(
         path: '/onboarding',
-        pageBuilder: (context, state) => fadePage(state, const CenterFormPage(onboarding: true)),
+        pageBuilder: (context, state) => fadePage(state, const ExitGuard(child: CenterFormPage(onboarding: true))),
       ),
       StatefulShellRoute(
         builder: (context, state, shell) => shell,
@@ -91,6 +94,11 @@ GoRouter buildRouter(AppController controller) {
         path: '/account',
         parentNavigatorKey: rootNavigatorKey,
         pageBuilder: (context, state) => slidePage(state, AccountPage(startRegister: state.uri.queryParameters['mode'] == 'register')),
+      ),
+      GoRoute(
+        path: '/support',
+        parentNavigatorKey: rootNavigatorKey,
+        pageBuilder: (context, state) => slidePage(state, const SupportPage()),
       ),
       GoRoute(
         path: '/client',

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/form_draft.dart';
 import '../../core/format.dart';
 import '../../core/icons.dart';
 import '../../core/plates.dart';
@@ -34,6 +37,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
   VehicleType _type = VehicleType.moto;
   bool _saving = false;
+  FormDraft? _draft;
 
   bool get _isEdit => widget.editing != null;
 
@@ -47,11 +51,46 @@ class _RegisterPageState extends State<RegisterPage> {
       _phone.text = e.ownerPhone;
       _note.text = e.note;
       _type = e.type;
+    } else {
+      // Brouillon : ce qui était saisi est retrouvé si l'appli a été quittée ou fermée.
+      final c = AppScope.read(context);
+      _draft = FormDraft(key: 'register', read: c.getSetting, write: c.saveSetting);
+      for (final t in [_plate, _name, _phone, _note]) {
+        t.addListener(_onEdited);
+      }
+      unawaited(_restoreDraft());
     }
+  }
+
+  void _onEdited() {
+    final empty = [_plate, _name, _phone, _note].every((t) => t.text.trim().isEmpty);
+    _draft?.save({
+      'plate': _plate.text,
+      'name': _name.text,
+      'phone': _phone.text,
+      'note': _note.text,
+      'type': _type.name,
+    }, empty: empty);
+  }
+
+  Future<void> _restoreDraft() async {
+    final d = await _draft?.load();
+    if (d == null || !mounted) return;
+    // On ne remplace jamais ce que la personne a déjà commencé à saisir.
+    if ([_plate, _name, _phone, _note].any((t) => t.text.isNotEmpty)) return;
+    setState(() {
+      _plate.text = d['plate'] ?? '';
+      _name.text = d['name'] ?? '';
+      _phone.text = d['phone'] ?? '';
+      _note.text = d['note'] ?? '';
+      _type = VehicleType.values.firstWhere((t) => t.name == d['type'], orElse: () => _type);
+    });
+    showToast(context, 'Votre saisie précédente a été retrouvée.');
   }
 
   @override
   void dispose() {
+    _draft?.dispose();
     _plate.dispose();
     _name.dispose();
     _phone.dispose();
@@ -153,6 +192,8 @@ class _RegisterPageState extends State<RegisterPage> {
       _phone.clear();
       _note.clear();
       _form.currentState?.reset();
+      await _draft?.clear();
+      if (!mounted) return;
       context.push('/ticket/${v.id}');
     } catch (_) {
       if (mounted) showToast(context, 'Enregistrement impossible. Réessayez.', error: true);
@@ -200,7 +241,10 @@ class _RegisterPageState extends State<RegisterPage> {
                     const _SectionLabel('Véhicule'),
                     _TypeSelector(
                       value: _type,
-                      onChanged: (t) => setState(() => _type = t),
+                      onChanged: (t) {
+                        setState(() => _type = t);
+                        _onEdited();
+                      },
                     ),
                     const SizedBox(height: 14),
                     AppField(

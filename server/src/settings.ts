@@ -12,6 +12,9 @@ export interface AppSettings {
   updateUrl: string;
   /** Les nouvelles inscriptions sont-elles ouvertes ? */
   signupsEnabled: boolean;
+  /** Numéro du support (WhatsApp / appel), format international sans espaces ; '' = non affiché. */
+  supportPhone: string;
+  supportEmail: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -21,6 +24,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   latestVersion: '',
   updateUrl: '',
   signupsEnabled: true,
+  supportPhone: '',
+  supportEmail: '',
 };
 
 const VERSION_RE = /^\d+(\.\d+){0,2}$/;

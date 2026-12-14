@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/form_draft.dart';
 import '../../core/format.dart';
 import '../../core/icons.dart';
 import '../../core/theme.dart';
@@ -40,6 +43,7 @@ class _CenterFormPageState extends State<CenterFormPage> {
   int _hours = 24;
   bool _useCustom = false;
   bool _saving = false;
+  FormDraft? _draft;
 
   bool get _isEdit => widget.editing != null;
 
@@ -57,11 +61,48 @@ class _CenterFormPageState extends State<CenterFormPage> {
         final price = e.tariff.forType(t);
         if (price > 0) _prices[t]!.text = '$price';
       }
+    } else {
+      final c = AppScope.read(context);
+      _draft = FormDraft(key: 'center', read: c.getSetting, write: c.saveSetting);
+      for (final t in [_name, _location, _custom, ..._prices.values]) {
+        t.addListener(_onEdited);
+      }
+      unawaited(_restoreDraft());
     }
+  }
+
+  void _onEdited() {
+    final empty = [_name, _location, _custom, ..._prices.values].every((t) => t.text.trim().isEmpty);
+    _draft?.save({
+      'name': _name.text,
+      'location': _location.text,
+      'hours': '$_hours',
+      'custom': _useCustom ? _custom.text : '',
+      'useCustom': _useCustom ? '1' : '0',
+      for (final t in VehicleType.values) 'p_${t.name}': _prices[t]!.text,
+    }, empty: empty);
+  }
+
+  Future<void> _restoreDraft() async {
+    final d = await _draft?.load();
+    if (d == null || !mounted) return;
+    if ([_name, _location, _custom, ..._prices.values].any((t) => t.text.isNotEmpty)) return;
+    setState(() {
+      _name.text = d['name'] ?? '';
+      _location.text = d['location'] ?? '';
+      _hours = int.tryParse(d['hours'] ?? '') ?? 24;
+      _useCustom = d['useCustom'] == '1';
+      _custom.text = d['custom'] ?? '';
+      for (final t in VehicleType.values) {
+        _prices[t]!.text = d['p_${t.name}'] ?? '';
+      }
+    });
+    showToast(context, 'Votre saisie précédente a été retrouvée.');
   }
 
   @override
   void dispose() {
+    _draft?.dispose();
     _name.dispose();
     _location.dispose();
     _custom.dispose();
@@ -105,6 +146,7 @@ class _CenterFormPageState extends State<CenterFormPage> {
         guardHours: _effectiveHours,
         tariff: _tariff,
       );
+      await _draft?.clear();
       if (!mounted) return;
       HapticFeedback.mediumImpact();
       if (widget.onboarding) {
@@ -271,6 +313,7 @@ class _CenterFormPageState extends State<CenterFormPage> {
                                 _useCustom = false;
                                 _hours = h;
                               });
+                              _onEdited();
                             },
                           ),
                         ChoicePill(
@@ -279,6 +322,7 @@ class _CenterFormPageState extends State<CenterFormPage> {
                           onTap: () {
                             HapticFeedback.selectionClick();
                             setState(() => _useCustom = true);
+                            _onEdited();
                           },
                         ),
                       ],

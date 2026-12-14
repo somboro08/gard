@@ -14,6 +14,7 @@ import '../notifications/push_service.dart';
 import '../notifications/reminders.dart';
 import '../security/pickup_crypto.dart';
 import '../security/pin_store.dart';
+import '../remote/error_uploader.dart';
 import '../remote/remote_config_service.dart';
 import '../sync/audit_service.dart';
 import '../sync/client_service.dart';
@@ -57,6 +58,9 @@ class AppController extends ChangeNotifier {
 
   /// Annonces, maintenance et mise à jour obligatoire publiées par le serveur.
   RemoteConfigService? remote;
+
+  /// Envoi des erreurs inattendues au serveur (diagnostic à distance).
+  ErrorUploader? errorUploader;
 
   /// Rôle de l'utilisateur dans chaque centre synchronisé (« owner » / « agent »).
   Map<String, String> _roles = const {};

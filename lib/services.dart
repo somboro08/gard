@@ -9,6 +9,7 @@ import 'net/api_config.dart';
 import 'net/token_store.dart';
 import 'notifications/notification_service.dart';
 import 'notifications/push_service.dart';
+import 'remote/error_uploader.dart';
 import 'remote/remote_config_service.dart';
 import 'security/local_auth_lock.dart';
 import 'security/pickup_crypto.dart';
@@ -93,6 +94,9 @@ Future<AppController> createAppController() async {
       appVersion: appVersion,
     );
     controller.remote = remote;
+    final uploader = ErrorUploader(api: api, appVersion: appVersion);
+    controller.errorUploader = uploader;
+    ErrorReporter.sink = uploader.report;
     await remote.init();
 
     await session.init();

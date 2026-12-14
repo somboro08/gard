@@ -57,19 +57,19 @@ function showLogin(){
   p.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
   root.replaceChildren(h('div',{class:'login'},h('h1',{},'Garde — Administration'),h('div',{class:'card'},u,h('div',{style:'height:10px'}),p,err,h('div',{style:'height:10px'}),h('button',{class:'b p',onclick:go},'Se connecter'))));
 }
-const TABS=[['stats','Tableau de bord'],['users','Utilisateurs'],['centers','Centres'],['ann','Annonces'],['settings','Réglages'],['push','Notification'],['log','Journal']];
+const TABS=[['stats','Tableau de bord'],['users','Utilisateurs'],['centers','Centres'],['ann','Annonces'],['settings','Réglages'],['errors','Erreurs'],['push','Notification'],['log','Journal']];
 async function boot(){
   let me;try{me=await api('GET','/me')}catch{return showLogin()}
   const nav=h('nav',{},TABS.map(([k,l])=>h('button',{class:k===tab?'on':'',onclick:()=>{tab=k;boot()}},l)));
   const body=h('main',{},h('div',{id:'flash'}),h('div',{id:'view'}));
   root.replaceChildren(h('header',{},h('b',{},'Garde — Administration'),h('span',{class:'sp'}),h('span',{class:'mut'},me.admin),h('button',{class:'b',onclick:async()=>{await api('POST','/logout',{});showLogin()}},'Déconnexion')),nav,body);
-  await run(()=>({stats:vStats,users:vUsers,centers:vCenters,ann:vAnn,settings:vSettings,push:v=>vPush(me)(v),log:vLog})[tab]($('#view')));
+  await run(()=>({stats:vStats,users:vUsers,centers:vCenters,ann:vAnn,settings:vSettings,errors:vErrors,push:v=>vPush(me)(v),log:vLog})[tab]($('#view')));
 }
 async function vStats(v){
   const s=await api('GET','/stats');
   const k=(n,l)=>h('div',{class:'card kpi'},h('b',{},n),h('span',{},l));
   const max=Math.max(1,...s.series.map(x=>x.deposits));
-  v.replaceChildren(h('div',{class:'grid'},k(s.users,'Comptes'),k(s.usersNew7,'Nouveaux (7 j)'),k(s.usersActive7,'Actifs (7 j)'),k(s.usersDisabled,'Suspendus'),k(s.centers,'Centres'),k(s.inCustody,'En garde'),k(s.overdue,'En retard'),k(s.deposits24,'Dépôts (24 h)'),k(s.collected24,'Retraits (24 h)'),k(money(s.revenue7),'Encaissé (7 j)'),k(s.sessions,'Sessions ouvertes'),k(s.devices+s.clientDevices,'Appareils notifiables')),
+  v.replaceChildren(h('div',{class:'grid'},k(s.users,'Comptes'),k(s.usersNew7,'Nouveaux (7 j)'),k(s.usersActive7,'Actifs (7 j)'),k(s.usersDisabled,'Suspendus'),k(s.centers,'Centres'),k(s.inCustody,'En garde'),k(s.overdue,'En retard'),k(s.deposits24,'Dépôts (24 h)'),k(s.collected24,'Retraits (24 h)'),k(money(s.revenue7),'Encaissé (7 j)'),k(s.sessions,'Sessions ouvertes'),k(s.errors24,'Erreurs (24 h)'),k(s.devices+s.clientDevices,'Appareils notifiables')),
     h('h2',{},'Dépôts par jour (14 derniers jours)'),h('div',{class:'card'},h('div',{class:'bars'},s.series.map(x=>h('i',{title:x.day+' : '+x.deposits,style:'height:'+Math.round(x.deposits/max*100)+'%'}))),h('p',{class:'mut'},'Notifications à distance : ',s.pushEnabled?'activées':'non configurées (Firebase)')));
 }
 async function vUsers(v){
@@ -132,12 +132,14 @@ async function vSettings(v){
   const mo=h('input',{type:'checkbox',checked:s.maintenanceOn}),mm=h('textarea',{maxlength:400},s.maintenanceMessage);
   const mv=h('input',{value:s.minVersion,placeholder:'ex. 1.2.0 (vide = aucune)'}),lv=h('input',{value:s.latestVersion,placeholder:'ex. 1.3.0'}),uu=h('input',{value:s.updateUrl,placeholder:'https://…'});
   const su=h('input',{type:'checkbox',checked:s.signupsEnabled});
-  const save=()=>run(async()=>{await api('PUT','/settings',{maintenanceOn:mo.checked,maintenanceMessage:mm.value,minVersion:mv.value,latestVersion:lv.value,updateUrl:uu.value,signupsEnabled:su.checked});flash('Réglages enregistrés.');boot()});
+  const sp=h('input',{value:s.supportPhone,placeholder:'+22997000000'}),se=h('input',{value:s.supportEmail,placeholder:'support@exemple.bj'});
+  const save=()=>run(async()=>{await api('PUT','/settings',{maintenanceOn:mo.checked,maintenanceMessage:mm.value,minVersion:mv.value,latestVersion:lv.value,updateUrl:uu.value,signupsEnabled:su.checked,supportPhone:sp.value,supportEmail:se.value});flash('Réglages enregistrés.');boot()});
   v.replaceChildren(h('div',{class:'card'},
     h('h2',{},'Maintenance'),h('div',{class:'chk'},mo,h('span',{},'Mettre en maintenance (le serveur refuse les requêtes ; l\'appli reste utilisable hors-ligne et affiche le message)')),h('label',{},'Message affiché'),mm,
     h('h2',{},'Mises à jour'),h('div',{class:'row'},h('div',{},h('label',{},'Version minimale obligatoire'),mv),h('div',{},h('label',{},'Dernière version disponible'),lv)),h('label',{},'Lien de téléchargement (https)'),uu,
     h('p',{class:'mut'},'En dessous de la version minimale, l\'application est bloquée jusqu\'à la mise à jour. Entre la minimale et la dernière, une invitation non bloquante s\'affiche.'),
     h('h2',{},'Inscriptions'),h('div',{class:'chk'},su,h('span',{},'Autoriser la création de nouveaux comptes')),
+    h('h2',{},'Support (écran Aide de l\'appli)'),h('div',{class:'row'},h('div',{},h('label',{},'Numéro WhatsApp / appel (format international)'),sp),h('div',{},h('label',{},'E-mail (facultatif)'),se)),
     h('button',{class:'b p',onclick:save},'Enregistrer')));
 }
 function vPush(me){return v=>{
@@ -146,6 +148,14 @@ function vPush(me){return v=>{
     h('label',{},'Destinataires'),a,h('label',{},'Titre'),t,h('label',{},'Message'),b,
     h('button',{class:'b p',onclick:()=>run(async()=>{if(!confirm('Envoyer cette notification ?'))return;const r=await api('POST','/broadcast',{title:t.value,body:b.value,audience:a.value});flash('Envoyé : '+r.accounts+' appareil(s) de comptes, '+r.clients+' de clients.')})},'Envoyer')));
 }}
+async function vErrors(v){
+  const r=await api('GET','/errors');
+  if(!r.errors.length){v.replaceChildren(h('div',{class:'card'},'Aucune erreur remontée. 🎉'));return}
+  v.replaceChildren(h('p',{class:'mut'},'Une ligne par erreur distincte. « Résolue » la retire de la liste (elle réapparaît si elle se reproduit).'),h('div',{class:'tw'},h('table',{},h('tr',{},['Dernière fois','Fois','Version','Origine','Erreur',''].map(x=>h('th',{},x))),
+    r.errors.map(e=>h('tr',{},h('td',{},fmt(e.lastSeen)),h('td',{},e.count),h('td',{},e.version),h('td',{},e.source),
+      h('td',{},h('div',{},e.message),e.stack?h('details',{},h('summary',{class:'mut'},'Détail technique'),h('pre',{class:'mut',style:'white-space:pre-wrap;font-size:12px'},e.stack)):null),
+      h('td',{},h('button',{class:'b',onclick:()=>run(async()=>{await api('DELETE','/errors/'+e.id);vErrors(v)})},'Résolue')))))));
+}
 async function vLog(v){
   const r=await api('GET','/log');
   v.replaceChildren(h('div',{class:'tw'},h('table',{},h('tr',{},['Date','Admin','Action','Cible','Détails','IP'].map(x=>h('th',{},x))),

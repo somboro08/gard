@@ -213,18 +213,48 @@ void _patchAndroidGradle() {
   }
 }
 
-/// L'empreinte (local_auth) exige une activité de type FragmentActivity.
+/// MainActivity : FragmentActivity (exigé par l'empreinte, local_auth) + canal « garde/app »
+/// pour mettre l'appli en arrière-plan au lieu de la fermer (Retour depuis l'écran principal).
 void _patchMainActivity() {
   final root = Directory('android/app/src/main');
   if (!root.existsSync()) return;
   for (final f in root.listSync(recursive: true)) {
     if (f is! File || !RegExp(r'MainActivity\.(kt|java)$').hasMatch(f.path)) continue;
     final s = f.readAsStringSync();
-    if (s.contains('FlutterFragmentActivity')) {
+    if (s.contains('garde/app')) {
       stdout.writeln('• déjà configuré : ${f.path}');
       continue;
     }
-    _write(f.path, s.replaceAll('FlutterActivity', 'FlutterFragmentActivity'));
+    if (f.path.endsWith('.java')) {
+      // Modèle Java : seule la classe de base change (l'appli quittera alors normalement).
+      if (!s.contains('FlutterFragmentActivity')) _write(f.path, s.replaceAll('FlutterActivity', 'FlutterFragmentActivity'));
+      continue;
+    }
+    final pkg = RegExp(r'^\s*package\s+([\w.]+)', multiLine: true).firstMatch(s)?.group(1);
+    if (pkg == null) {
+      stdout.writeln('! format inattendu : ${f.path}');
+      continue;
+    }
+    _write(f.path, '''package $pkg
+
+import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterFragmentActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        // « Retour » sur l'écran principal : on garde l'appli en mémoire (elle revient telle quelle).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "garde/app").setMethodCallHandler { call, result ->
+            if (call.method == "moveToBackground") {
+                result.success(moveTaskToBack(true))
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+}
+''');
   }
 }
 

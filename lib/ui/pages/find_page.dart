@@ -14,6 +14,7 @@ import '../../sync/sync_service.dart';
 import '../flows.dart';
 import '../widgets/center_ui.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/exit_guard.dart';
 import '../widgets/fluid.dart';
 import '../widgets/pills.dart';
 import '../widgets/query_builder.dart';
@@ -164,10 +165,12 @@ class _FindPageState extends State<FindPage> with SingleTickerProviderStateMixin
     if (_c.current == null) return const Scaffold(body: SizedBox.shrink());
     final now = DateTime.now();
 
-    return PopScope(
-      canPop: !_searching,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _closeSearch();
+    return BackScope(
+      // Retour pendant une recherche : on ferme la recherche (sans quitter l'écran).
+      handler: () {
+        if (!_searching) return false;
+        _closeSearch();
+        return true;
       },
       child: Scaffold(
         backgroundColor: p.bg,

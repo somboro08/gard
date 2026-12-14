@@ -153,8 +153,12 @@ Une fois `ADMIN_USER` et `ADMIN_PASSWORD` définis sur Render, ouvrez `https://V
 - **Centres** : propriétaires, membres, activité.
 - **Annonces** : message affiché dans l'appli à tous (ou aux comptes connectés), en *carte*, *fenêtre* ou *panneau du bas*, avec niveau (info, succès, attention, critique), bouton-lien, période de diffusion. Modifier une annonce la réaffiche à ceux qui l'avaient fermée.
 - **Réglages** : mode maintenance (message ; l'appli reste utilisable hors-ligne, seule la synchronisation est suspendue), version minimale obligatoire (blocage tant que non mise à jour), dernière version conseillée, lien de téléchargement, ouverture/fermeture des inscriptions.
+- **Erreurs** : plantages et erreurs inattendues remontés automatiquement par l'appli (regroupés, avec compteur et version). « Résolue » retire une ligne.
+- **Réglages › Support** : numéro WhatsApp/appel et e-mail affichés dans l'écran *Aide et support* de l'appli.
 - **Notification** : envoi d'une notification push à tous (nécessite Firebase).
 - **Journal** : toutes les actions d'administration sont tracées.
 
 Sécurité : session par cookie `HttpOnly`/`SameSite=Strict` (8 h), 5 essais de connexion par minute, en-tête anti-CSRF, page sans script externe.
 Changer le mot de passe = le modifier sur Render (le service redémarre) ; changer `JWT_SECRET` déconnecte aussi la console.
+
+Signature de l'APK : voir [SIGNING.md](SIGNING.md).

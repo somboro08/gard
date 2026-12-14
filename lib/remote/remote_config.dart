@@ -104,6 +104,8 @@ class RemoteConfig {
     this.latestVersion = '',
     this.updateUrl = '',
     this.signupsEnabled = true,
+    this.supportPhone = '',
+    this.supportEmail = '',
     this.announcements = const [],
   });
 
@@ -115,6 +117,10 @@ class RemoteConfig {
   final String latestVersion;
   final String updateUrl;
   final bool signupsEnabled;
+
+  /// Contact du support (WhatsApp / appel, e-mail) : renseigné depuis la console d'administration.
+  final String supportPhone;
+  final String supportEmail;
   final List<Announcement> announcements;
 
   factory RemoteConfig.fromJson(Object? json) {
@@ -128,6 +134,8 @@ class RemoteConfig {
       latestVersion: json['latestVersion'] is String ? json['latestVersion'] as String : '',
       updateUrl: json['updateUrl'] is String ? json['updateUrl'] as String : '',
       signupsEnabled: json['signupsEnabled'] != false,
+      supportPhone: json['supportPhone'] is String ? json['supportPhone'] as String : '',
+      supportEmail: json['supportEmail'] is String ? json['supportEmail'] as String : '',
       announcements: list is List ? list.map(Announcement.fromJson).whereType<Announcement>().toList() : const [],
     );
   }
@@ -138,6 +146,8 @@ class RemoteConfig {
         'latestVersion': latestVersion,
         'updateUrl': updateUrl,
         'signupsEnabled': signupsEnabled,
+        'supportPhone': supportPhone,
+        'supportEmail': supportEmail,
         'announcements': [for (final a in announcements) a.toJson()],
       };
 
@@ -154,6 +164,8 @@ class RemoteConfig {
         latestVersion: latestVersion,
         updateUrl: updateUrl,
         signupsEnabled: signupsEnabled,
+        supportPhone: supportPhone,
+        supportEmail: supportEmail,
         announcements: announcements,
       );
 }

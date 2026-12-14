@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/icons.dart';
+import '../widgets/exit_guard.dart';
 import '../widgets/remote_notices.dart';
 import '../widgets/sync_banner.dart';
 
@@ -16,7 +17,14 @@ class ShellPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    return Scaffold(
+    return ExitGuard(
+      // Depuis « Enregistrer », Retour ramène d'abord à « Retrouver ».
+      onBack: () {
+        if (shell.currentIndex == 0) return false;
+        shell.goBranch(0);
+        return true;
+      },
+      child: Scaffold(
       body: Column(
         children: [
           Expanded(child: _BranchStack(index: shell.currentIndex, children: children)),
@@ -38,6 +46,7 @@ class ShellPage extends StatelessWidget {
                 NavigationDestination(icon: Icon(AppIcons.navRegister), label: 'Enregistrer'),
               ],
             ),
+      ),
     );
   }
 }

@@ -31,6 +31,15 @@ const settingsBody = z
     latestVersion: version,
     updateUrl: httpsUrl,
     signupsEnabled: z.boolean(),
+    supportPhone: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || /^\+?\d{8,15}$/.test(v), 'Numéro invalide (ex. +22997000000, sans espaces).'),
+    supportEmail: z
+      .string()
+      .trim()
+      .max(120)
+      .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Adresse e-mail invalide.'),
   })
   .partial();
 
@@ -146,7 +155,8 @@ export const adminRoutes =
            (SELECT coalesce(sum(amount), 0) FROM payments WHERE paid_at > now() - interval '7 days')::bigint AS revenue7,
            (SELECT count(*) FROM devices)::int AS devices,
            (SELECT count(DISTINCT token) FROM client_devices)::int AS client_devices,
-           (SELECT count(DISTINCT family_id) FROM refresh_tokens WHERE revoked_at IS NULL AND expires_at > now())::int AS sessions`,
+           (SELECT count(DISTINCT family_id) FROM refresh_tokens WHERE revoked_at IS NULL AND expires_at > now())::int AS sessions,
+           (SELECT count(*) FROM app_errors WHERE last_seen > now() - interval '24 hours')::int AS errors24`,
       );
       const series = await db.query(
         `SELECT to_char(d, 'YYYY-MM-DD') AS day,
@@ -168,6 +178,7 @@ export const adminRoutes =
         devices: r.devices,
         clientDevices: r.client_devices,
         sessions: r.sessions,
+        errors24: r.errors24,
         pushEnabled: notifier.enabled,
         series: series.rows,
       };
@@ -389,6 +400,35 @@ export const adminRoutes =
       const sent = await notifier.broadcast(b.audience, { title: b.title, body: b.body });
       await log(req, who, 'broadcast', b.title, { audience: b.audience, ...sent });
       return sent;
+    });
+
+    // ── Erreurs remontées par l'appli ──
+    app.get('/admin/api/errors', async (req) => {
+      admin(req);
+      const { rows } = await db.query(
+        'SELECT fingerprint, source, message, stack, version, platform, count, first_seen, last_seen FROM app_errors ORDER BY last_seen DESC LIMIT 100',
+      );
+      return {
+        errors: rows.map((r) => ({
+          id: r.fingerprint,
+          source: r.source,
+          message: r.message,
+          stack: r.stack,
+          version: r.version,
+          platform: r.platform,
+          count: r.count,
+          firstSeen: iso(r.first_seen),
+          lastSeen: iso(r.last_seen),
+        })),
+      };
+    });
+
+    app.delete<{ Params: { id: string } }>('/admin/api/errors/:id', async (req, reply) => {
+      const who = admin(req);
+      const id = parse(z.string().regex(/^[0-9a-f]{64}$/), req.params.id);
+      await db.query('DELETE FROM app_errors WHERE fingerprint = $1', [id]);
+      await log(req, who, 'error.resolve', id.slice(0, 8));
+      return reply.status(204).send();
     });
 
     // ── Journal ──

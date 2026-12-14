@@ -172,6 +172,29 @@ describe('console admin', () => {
     assert.equal(left.rowCount, 0);
   });
 
+  it('publie le numéro de support', async () => {
+    assert.equal((await adm('PUT', '/settings', { supportPhone: '97 00' })).status, 400);
+    assert.equal((await adm('PUT', '/settings', { supportPhone: '+22997000000', supportEmail: 'aide@exemple.bj' })).status, 200);
+    const cfg = (await call('GET', '/app/config')).body;
+    assert.equal(cfg.supportPhone, '+22997000000');
+    assert.equal(cfg.supportEmail, 'aide@exemple.bj');
+  });
+
+  it('regroupe les erreurs remontées par l\'appli, masque les numéros, et les liste dans la console', async () => {
+    const body = { message: 'Échec pour 0197123456 : boom', stack: 'at x', source: 'sync', version: '1.0.0', platform: 'android' };
+    assert.equal((await call('POST', '/app/errors', undefined, body)).status, 204);
+    assert.equal((await call('POST', '/app/errors', undefined, body)).status, 204);
+    assert.equal((await call('POST', '/app/errors', undefined, { message: '' })).status, 400);
+    const r = await adm('GET', '/errors');
+    assert.equal(r.status, 200);
+    const e = r.body.errors.find((x: { source: string }) => x.source === 'sync');
+    assert.equal(e.count, 2);
+    assert.ok(!e.message.includes('0197123456'));
+    assert.equal((await adm('GET', '/stats')).body.errors24 >= 1, true);
+    assert.equal((await adm('DELETE', `/errors/${e.id}`)).status, 204);
+    assert.equal((await adm('GET', '/errors')).body.errors.some((x: { id: string }) => x.id === e.id), false);
+  });
+
   it('journalise les actions', async () => {
     const r = await adm('GET', '/log');
     const actions = r.body.entries.map((e: { action: string }) => e.action);

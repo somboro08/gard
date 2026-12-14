@@ -83,7 +83,7 @@ async function vUsers(v){
           u.disabledAt?h('button',{class:'b',onclick:()=>run(async()=>{await api('POST','/users/'+u.id+'/enable');flash('Compte réactivé.');load()})},'Réactiver')
             :h('button',{class:'b d',onclick:()=>run(async()=>{const reason=prompt('Motif de la suspension ?');if(!reason)return;await api('POST','/users/'+u.id+'/disable',{reason});flash('Compte suspendu.');load()})},'Suspendre'),
           h('button',{class:'b',onclick:()=>run(async()=>{if(!confirm('Déconnecter tous les appareils de '+u.name+' ?'))return;await api('POST','/users/'+u.id+'/revoke-sessions');flash('Sessions fermées.');load()})},'Déconnecter'),
-          h('button',{class:'b',onclick:()=>run(async()=>{if(!confirm('Générer un mot de passe temporaire pour '+u.name+' ?'))return;const r=await api('POST','/users/'+u.id+'/reset-password');prompt('Mot de passe temporaire (affiché une seule fois) :',r.password);load()})},'Mot de passe'))))))))};
+          h('button',{class:'b',onclick:()=>run(async()=>{if(!confirm('Générer un mot de passe temporaire pour '+u.name+' ?'))return;const r=await api('POST','/users/'+u.id+'/reset-password');prompt('Mot de passe temporaire (affiché une seule fois) :',r.password);load()})},'Mot de passe')))))))};
   q.addEventListener('keydown',e=>{if(e.key==='Enter')load()});
   v.replaceChildren(h('div',{style:'display:flex;gap:8px;margin-bottom:12px'},q,h('button',{class:'b p',onclick:load},'Chercher')),list);await load();
 }

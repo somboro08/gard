@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Script } from 'node:vm';
 import { after, before, describe, it } from 'node:test';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
@@ -51,6 +52,13 @@ describe('console admin', () => {
     assert.equal(r.statusCode, 200);
     assert.match(String(r.headers['content-security-policy']), /frame-ancestors 'none'/);
     assert.match(r.body, /Administration/);
+  });
+
+  it('le script de la page est du JavaScript valide', async () => {
+    const r = await ctx.app.inject({ method: 'GET', url: '/admin' });
+    const js = /<script[^>]*>([\s\S]*)<\/script>/.exec(r.body)?.[1] ?? '';
+    assert.ok(js.length > 1000);
+    assert.doesNotThrow(() => new Script(js));
   });
 
   it('refuse sans session, mauvais mot de passe, ou sans en-tête anti-CSRF', async () => {
